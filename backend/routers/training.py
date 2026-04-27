@@ -493,9 +493,25 @@ async def save_to_training(req: SaveToTrainingRequest):
     if result is None:
         raise HTTPException(status_code=404, detail="图片不存在")
 
-    file_path, image_info = result
-    img_w = image_info.get("width", 640)
-    img_h = image_info.get("height", 480)
+    file_path_str, original_filename = result
+    file_path = Path(file_path_str)
+
+    # 获取图片尺寸
+    if file_path.exists():
+        try:
+            from PIL import Image
+            with Image.open(file_path) as img:
+                img_w, img_h = img.size
+        except Exception:
+            img_w, img_h = 640, 480
+    else:
+        # 文件丢失，从标注数据获取尺寸
+        ann_data = annotation_service.get_annotations(image_id)
+        if ann_data:
+            img_w = ann_data.get("image_width", 640)
+            img_h = ann_data.get("image_height", 480)
+        else:
+            img_w, img_h = 640, 480
 
     MANUAL_IMAGE_DIR.mkdir(parents=True, exist_ok=True)
     MANUAL_LABEL_DIR.mkdir(parents=True, exist_ok=True)
@@ -545,12 +561,19 @@ async def save_to_training(req: SaveToTrainingRequest):
     with open(label_path, "w", encoding="utf-8") as f:
         f.write("\n".join(lines))
 
+    # 统计当前训练集图片总数
+    training_image_count = len([
+        f for f in MANUAL_IMAGE_DIR.iterdir()
+        if f.suffix.lower() in (".jpg", ".jpeg", ".png", ".bmp", ".webp")
+    ])
+
     return {
         "success": True,
         "message": f"已保存到训练集: {filename} ({len(lines)} 个标注)",
         "image_path": str(dest_image),
         "label_path": str(label_path),
         "annotation_count": len(lines),
+        "training_image_count": training_image_count,
     }
 
 
@@ -973,16 +996,18 @@ async def save_annotated_to_training(image_id: str):
     if result is None:
         raise HTTPException(status_code=404, detail="图片不存在")
 
-    file_path, image_info = result
+    file_path_str, original_filename = result
+    file_path = Path(file_path_str)
     if not file_path.exists():
         raise HTTPException(status_code=400, detail=f"图片文件已丢失: {file_path}，请重新上传")
 
-    img_w = image_info.get("width", 640)
-    img_h = image_info.get("height", 480)
-
+    # 从标注数据中获取图片尺寸
     ann_data = annotation_service.get_annotations(image_id)
     if ann_data is None or not ann_data.get("annotations"):
         raise HTTPException(status_code=400, detail="该图片没有标注数据，请先标注")
+
+    img_w = ann_data.get("image_width", 640)
+    img_h = ann_data.get("image_height", 480)
 
     MANUAL_IMAGE_DIR.mkdir(parents=True, exist_ok=True)
     MANUAL_LABEL_DIR.mkdir(parents=True, exist_ok=True)

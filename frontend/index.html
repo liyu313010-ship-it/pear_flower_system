@@ -616,6 +616,7 @@
                         <label class="label-auto-save">
                             <input type="checkbox" id="autoSaveCheckbox" checked> 自动保存
                         </label>
+                        <span id="trainingCountBadge" style="margin-left:auto;font-size:12px;color:#475569;background:#f1f5f9;padding:4px 10px;border-radius:20px;display:none;">训练集: --</span>
                     </div>
 
                     <!-- Canvas 标注编辑区 -->
@@ -2385,6 +2386,21 @@
     /**
      * 保存标注到训练集
      */
+    async function loadTrainingCount() {
+        try {
+            const res = await fetch(`${API_BASE}/api/training/pipeline-info`);
+            const info = await res.json();
+            const count = info.data_overview?.manual_annotated ?? 0;
+            const badge = document.getElementById('trainingCountBadge');
+            if (badge) {
+                badge.style.display = '';
+                badge.textContent = `训练集: ${count} 张`;
+            }
+        } catch (e) {
+            // 静默失败
+        }
+    }
+
     async function saveAnnotationToTraining() {
         if (!annotationState.currentImageId) {
             showToast('请先选择一张图片', 'info');
@@ -2435,7 +2451,12 @@
             }
             const data = await res.json();
             showToast(data.message || '已保存到训练集', 'success');
-            // 去训练页面看数量变化
+            // 更新训练集数量显示
+            const badge = document.getElementById('trainingCountBadge');
+            if (badge && data.training_image_count !== undefined) {
+                badge.style.display = '';
+                badge.textContent = `训练集: ${data.training_image_count} 张`;
+            }
             loadImageList(); // 刷新标注列表
         } catch (error) {
             showToast('保存到训练集失败: ' + error.message, 'error');
@@ -2736,6 +2757,7 @@
         if (tabPage) tabPage.classList.add('active');
         if (tabName === 'annotation') {
             loadImageList();
+            loadTrainingCount();
         }
         if (tabName === 'training') {
             loadPipelineStatus();
