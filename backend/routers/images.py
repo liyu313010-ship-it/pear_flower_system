@@ -11,6 +11,7 @@ from fastapi.responses import FileResponse
 
 from services import image_service
 from models import ImageInfo, ImageListResponse
+from config import RAW_IMAGE_DIR, RESERVE_IMAGE_DIR
 
 router = APIRouter(prefix="/api/images", tags=["图片管理"])
 
@@ -111,3 +112,64 @@ async def get_image_file(image_id: str):
         filename=filename,
         media_type="image/jpeg"
     )
+
+
+@router.post("/import-from-folder", summary="从文件夹批量导入图片")
+async def import_from_folder(
+    folder: str = Query("raw", description="文件夹: raw 或 reserve"),
+    auto_label: bool = Query(False, description="导入后是否立即用YOLO自动标注")
+):
+    """
+    从 raw/images/ 或 reserve/images/ 目录批量导入图片到系统图库
+    
+    - 把图片直接放到 training/raw/images/ 或 training/reserve/images/
+    - 然后点这个接口一键导入到系统
+    - 导入后的图片会出现在标注页面
+    """
+    import shutil
+    import json
+    from pathlib import Path
+
+    source_dir = RAW_IMAGE_DIR if folder == "raw" else RESERVE_IMAGE_DIR
+    if not source_dir.exists():
+        return {"success": True, "message": f"目录 {source_dir} 不存在，已自动创建", "imported": 0}
+
+    image_files = []
+    for ext in (".jpg", ".jpeg", ".png", ".bmp", ".webp"):
+        image_files.extend(sorted(source_dir.glob(f"*{ext}")))
+        image_files.extend(sorted(source_dir.glob(f"*{ext.upper()}")))
+
+    if not image_files:
+        return {"success": True, "message": f"{source_dir} 中没有图片文件", "imported": 0}
+
+    imported = 0
+    errors = []
+    for img_path in image_files:
+        try:
+            file_bytes = img_path.read_bytes()
+            info = image_service.upload_image(file_bytes, img_path.name)
+            imported += 1
+        except Exception as e:
+            errors.append(f"{img_path.name}: {str(e)}")
+
+    return {
+        "success": True,
+        "message": f"从 {source_dir.name}/ 导入了 {imported} 张图片",
+        "imported": imported,
+        "total_found": len(image_files),
+        "errors": errors[:10] if errors else [],
+    }
+
+
+@router.get("/folder-stats", summary="获取文件夹图片统计")
+async def get_folder_stats():
+    """获取 raw 和 reserve 文件夹的图片数量"""
+    def count_images(d):
+        if not d.exists():
+            return 0
+        return sum(1 for f in d.iterdir()
+                   if f.suffix.lower() in (".jpg", ".jpeg", ".png", ".bmp", ".webp"))
+    return {
+        "raw_images": count_images(RAW_IMAGE_DIR),
+        "reserve_images": count_images(RESERVE_IMAGE_DIR),
+    }

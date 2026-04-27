@@ -550,10 +550,16 @@
                 <!-- 左栏 - 图片列表 -->
                 <div class="image-panel">
                     <div class="card">
-                        <div class="card-title">图片列表</div>
+                        <div class="card-title">图片列表 <span id="folderStats" style="font-size:12px;color:#94a3b8;font-weight:400;margin-left:8px;"></span></div>
                         <div class="image-panel-actions">
                             <button type="button" class="btn btn-primary btn-sm" onclick="batchUploadImages()">
                                 &#128228; 上传
+                            </button>
+                            <button type="button" class="btn btn-warning btn-sm" onclick="importFromFolder('raw')" title="从 backend/training/raw/images/ 导入">
+                                &#128193; 从文件夹导入
+                            </button>
+                            <button type="button" class="btn btn-secondary btn-sm" onclick="importFromFolder('reserve')" title="从 backend/training/reserve/images/ 导入">
+                                &#128451; 从备用导入
                             </button>
                             <button type="button" class="btn btn-blue btn-sm" onclick="batchAutoAnnotate()">
                                 &#9889; 全部自动标注
@@ -1714,6 +1720,39 @@
     }
 
     /**
+     * 从文件夹批量导入图片
+     */
+    async function importFromFolder(folder) {
+        if (!confirm(`将从 training/${folder}/images/ 导入所有图片到系统，确定吗？`)) return;
+        try {
+            const res = await fetch(`${API_BASE}/api/images/import-from-folder?folder=${folder}`, { method: 'POST' });
+            const data = await res.json();
+            showToast(data.message, 'success');
+            await loadImageList();
+            await loadFolderStats();
+        } catch (e) {
+            showToast('导入失败: ' + e.message, 'error');
+        }
+    }
+
+    /**
+     * 加载文件夹统计
+     */
+    async function loadFolderStats() {
+        try {
+            const res = await fetch(`${API_BASE}/api/images/folder-stats`);
+            const data = await res.json();
+            const el = document.getElementById('folderStats');
+            if (el) {
+                const parts = [];
+                if (data.raw_images > 0) parts.push(`${data.raw_images} 张待导入`);
+                if (data.reserve_images > 0) parts.push(`${data.reserve_images} 张备用`);
+                el.textContent = parts.length > 0 ? '(' + parts.join(', ') + ')' : '';
+            }
+        } catch (e) { /* ignore */ }
+    }
+
+    /**
      * 批量上传图片
      */
     async function batchUploadImages() {
@@ -2759,6 +2798,7 @@
         if (tabName === 'annotation') {
             loadImageList();
             loadTrainingCount();
+            loadFolderStats();
         }
         if (tabName === 'training') {
             loadPipelineStatus();
