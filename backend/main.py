@@ -6,6 +6,7 @@
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from pathlib import Path
 
 from config import (
     UPLOAD_DIR,
@@ -108,7 +109,7 @@ async def health_check():
 
 
 # ========== 启动命令 ==========
-# 使用 uvicorn 启动: uvicorn main:app --host 0.0.0.0 --port 8000 --reload
+# 使用方式: 双击 start.bat 或执行: python main.py
 if __name__ == "__main__":
     import uvicorn
     uvicorn.run(
@@ -116,4 +117,5 @@ if __name__ == "__main__":
         host="0.0.0.0",
         port=8000,
         reload=True,
+        reload_dirs=[str(Path(__file__).parent)],
     )

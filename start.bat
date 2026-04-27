@@ -17,7 +17,14 @@ if %errorlevel% neq 0 (
     exit /b 1
 )
 
+:: 强制进入后端目录（%~dp0 = 本脚本所在目录）
 cd /d "%~dp0backend"
+if %errorlevel% neq 0 (
+    echo [错误] 无法进入后端目录
+    pause
+    exit /b 1
+)
+echo [信息] 工作目录: %cd%
 
 :: 检查依赖
 python -c "import fastapi" >nul 2>&1
@@ -42,4 +49,5 @@ echo.
 start "" "%~dp0frontend\index.html"
 
 :: 启动后端
-python -m uvicorn main:app --host 0.0.0.0 --port 8000 --reload
+:: 使用 python main.py（更可靠，不依赖 uvicorn 命令行）
+python main.py

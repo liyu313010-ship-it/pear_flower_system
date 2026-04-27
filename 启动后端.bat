@@ -37,5 +37,5 @@ echo.
 :: 等待服务启动
 start http://localhost:8000/docs
 
-:: 使用 python -m uvicorn 启动（避免直接调用 uvicorn 可能的问题）
-python -m uvicorn main:app --host 0.0.0.0 --port 8000 --reload
+:: 启动后端
+python main.py

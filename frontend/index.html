@@ -1151,7 +1151,11 @@
                 throw new Error(`上传失败 (${uploadResponse.status}): ${errorText}`);
             }
             const uploadResult = await uploadResponse.json();
-            detectCurrentImageId = uploadResult.image_id;
+            // uploadResult 是列表 [{image_id, ...}]，取第一个
+            detectCurrentImageId = uploadResult[0]?.image_id;
+            if (!detectCurrentImageId) {
+                throw new Error('上传成功但未获取到图片ID');
+            }
 
             let result;
             if (detectionEngine === 'ai') {
@@ -2689,8 +2693,9 @@
 
     function switchTab(tabName) {
         document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
-        event.target.classList.add('active');
         document.querySelectorAll('.tab-page').forEach(page => page.classList.remove('active'));
+        const activeBtn = document.querySelector(`.tab-btn[onclick*="'${tabName}'"]`);
+        if (activeBtn) activeBtn.classList.add('active');
         document.getElementById(`tab-${tabName}`).classList.add('active');
         if (tabName === 'annotation') {
             loadImageList();

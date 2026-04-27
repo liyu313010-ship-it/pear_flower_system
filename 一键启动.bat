@@ -22,7 +22,8 @@ echo [1/3] 启动后端服务...
 cd /d "%~dp0backend"
 
 :: 后台启动后端（新窗口）
-start "梨花授粉 - 后端服务" cmd /k "cd /d %~dp0backend && python -m uvicorn main:app --host 0.0.0.0 --port 8000 --reload"
+set BACKEND_DIR=%~dp0backend
+start "梨花授粉 - 后端服务" cmd /k "cd /d %BACKEND_DIR% && echo [梨花授粉] 后端启动中... && python main.py"
 
 echo [2/3] 等待后端启动...
 timeout /t 3 /nobreak >nul
