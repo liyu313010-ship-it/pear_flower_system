@@ -638,6 +638,25 @@
                         <span id="trainingCountBadge" style="margin-left:auto;font-size:12px;color:#475569;background:#f1f5f9;padding:4px 10px;border-radius:20px;display:none;">训练集: --</span>
                     </div>
 
+                    <!-- 分类提示面板 -->
+                    <details class="classify-hint" id="classifyHint">
+                        <summary>📖 如何分辨三种梨花状态？</summary>
+                        <div class="hint-body">
+                            <div class="hint-row" style="border-left:4px solid #ef4444;background:#fef2f2;">
+                                <span class="dot dot-0" style="display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:6px;"></span>
+                                <strong>未授粉 (0)</strong>：花瓣<em>纯白</em>完整展开，花蕊<em>鲜黄色</em>饱满，子房未膨大
+                            </div>
+                            <div class="hint-row" style="border-left:4px solid #22c55e;background:#f0fdf4;">
+                                <span class="dot dot-1" style="display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:6px;"></span>
+                                <strong>已授粉 (1)</strong>：花瓣<em>泛黄/褐斑/枯萎</em>，花蕊变深，<em>子房明显膨大</em>
+                            </div>
+                            <div class="hint-row" style="border-left:4px solid #f59e0b;background:#fffbeb;">
+                                <span class="dot dot-2" style="display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:6px;"></span>
+                                <strong>花蕾 (2)</strong>：花瓣<em>未展开</em>，紧密闭合的椭圆形花苞，明显小于开放花朵
+                            </div>
+                        </div>
+                    </details>
+
                     <!-- Canvas 标注编辑区 -->
                     <div class="annotation-canvas-container" id="annotationCanvasContainer">
                         <canvas id="annotationCanvas"></canvas>
