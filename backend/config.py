@@ -124,7 +124,7 @@ ALLOWED_IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".bmp", ".webp"}
 AI_API_CONFIG = {
     "providers": {
         "qwen": {
-            "name": "通义千问 (Qwen-VL)",
+            "name": "通义千问 (Qwen2.5-VL)",
             "api_base": "https://dashscope.aliyuncs.com/compatible-mode/v1",
             "model": "qwen-vl-max",
             "enabled": True,
@@ -144,7 +144,7 @@ AI_API_CONFIG = {
     },
     "current_provider": "qwen",
     "api_keys": {
-        "qwen": "",
+        "qwen": "sk-ca9436b7f89a4b589b610a178523cd63",
     },
 }
 
