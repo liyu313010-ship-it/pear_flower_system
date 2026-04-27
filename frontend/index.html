@@ -1,0 +1,3764 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>梨花授粉状态智能识别与标注系统</title>
+    <style>
+        /* ========== 全局样式重置 ========== */
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC',
+                         'Hiragino Sans GB', 'Microsoft YaHei', 'Helvetica Neue', Arial, sans-serif;
+            background-color: #f0fdf4;
+            color: #1a1a1a;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* ========== 顶部导航栏 ========== */
+        .navbar {
+            background: linear-gradient(135deg, #166534, #15803d);
+            color: #fff;
+            padding: 0 24px;
+            display: flex;
+            align-items: center;
+            height: 60px;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+            position: sticky;
+            top: 0;
+            z-index: 1000;
+        }
+
+        .navbar-title {
+            font-size: 20px;
+            font-weight: 700;
+            letter-spacing: 1px;
+            margin-right: 40px;
+            white-space: nowrap;
+        }
+
+        .navbar-tabs {
+            display: flex;
+            gap: 4px;
+        }
+
+        .tab-btn {
+            background: transparent;
+            color: rgba(255, 255, 255, 0.75);
+            border: none;
+            padding: 8px 20px;
+            font-size: 14px;
+            font-weight: 500;
+            cursor: pointer;
+            border-radius: 6px;
+            transition: all 0.2s;
+            white-space: nowrap;
+        }
+
+        .tab-btn:hover {
+            background: rgba(255, 255, 255, 0.15);
+            color: #fff;
+        }
+
+        .tab-btn.active {
+            background: rgba(255, 255, 255, 0.25);
+            color: #fff;
+            font-weight: 600;
+        }
+
+        /* ========== 主内容区域 ========== */
+        .main-content {
+            flex: 1;
+            padding: 20px;
+            max-width: 1600px;
+            width: 100%;
+            margin: 0 auto;
+        }
+
+        .tab-page {
+            display: none;
+        }
+
+        .tab-page.active {
+            display: block;
+        }
+
+        /* ========== 通用卡片样式 ========== */
+        .card {
+            background: #fff;
+            border-radius: 12px;
+            box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+            padding: 20px;
+            margin-bottom: 16px;
+        }
+
+        .card-title {
+            font-size: 16px;
+            font-weight: 600;
+            color: #166534;
+            margin-bottom: 16px;
+            padding-bottom: 10px;
+            border-bottom: 2px solid #dcfce7;
+        }
+
+        /* ========== 模型状态横幅 ========== */
+        .model-banner {
+            padding: 12px 20px;
+            border-radius: 8px;
+            margin-bottom: 16px;
+            font-size: 14px;
+            line-height: 1.6;
+        }
+        .model-banner.model-warning {
+            background: #fef3c7;
+            color: #92400e;
+            border: 1px solid #fbbf24;
+        }
+        .model-banner.model-ready {
+            background: #dcfce7;
+            color: #166534;
+            border: 1px solid #86efac;
+        }
+        .model-banner code {
+            background: rgba(0,0,0,0.08);
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-size: 13px;
+        }
+
+        /* ========== 检测引擎切换 ========== */
+        .detect-engine-toggle {
+            display: flex;
+            gap: 0;
+            margin-bottom: 12px;
+            border-radius: 8px;
+            overflow: hidden;
+            border: 1px solid #d1d5db;
+            width: fit-content;
+        }
+        .detect-engine-btn {
+            padding: 6px 16px;
+            border: none;
+            background: #fff;
+            font-size: 13px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.2s;
+            color: #6b7280;
+        }
+        .detect-engine-btn:not(:last-child) {
+            border-right: 1px solid #d1d5db;
+        }
+        .detect-engine-btn.active {
+            background: #166534;
+            color: #fff;
+        }
+        .detect-engine-btn:hover:not(.active) {
+            background: #f3f4f6;
+        }
+
+        /* AI 配置区域 */
+        .ai-config-row {
+            display: flex;
+            gap: 8px;
+            align-items: center;
+            margin-bottom: 12px;
+            flex-wrap: wrap;
+        }
+        .ai-config-row label {
+            font-size: 13px;
+            color: #374151;
+            font-weight: 500;
+        }
+        .ai-config-row select {
+            padding: 6px 10px;
+            border: 1px solid #d1d5db;
+            border-radius: 6px;
+            font-size: 13px;
+            outline: none;
+        }
+        .ai-status-dot {
+            display: inline-block;
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            margin-right: 4px;
+        }
+        .ai-status-dot.connected { background: #22c55e; }
+        .ai-status-dot.disconnected { background: #ef4444; }
+        .ai-status-text {
+            font-size: 12px;
+            font-weight: 500;
+        }
+        .ai-status-text.connected { color: #166534; }
+        .ai-status-text.disconnected { color: #dc2626; }
+
+        /* ========== 弹窗 Modal ========== */
+        .modal-overlay {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(0,0,0,0.5);
+            z-index: 1000;
+            align-items: center;
+            justify-content: center;
+        }
+        .modal-overlay.show { display: flex; }
+        .modal-box {
+            background: #fff;
+            border-radius: 12px;
+            padding: 24px;
+            width: 440px;
+            max-width: 90vw;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+        }
+        .modal-box h3 {
+            margin: 0 0 16px;
+            font-size: 18px;
+            color: #166534;
+        }
+        .modal-box .form-group {
+            margin-bottom: 14px;
+        }
+        .modal-box .form-group label {
+            display: block;
+            font-size: 13px;
+            font-weight: 500;
+            color: #374151;
+            margin-bottom: 4px;
+        }
+        .modal-box .form-group input,
+        .modal-box .form-group select {
+            width: 100%;
+            padding: 8px 12px;
+            border: 1px solid #d1d5db;
+            border-radius: 6px;
+            font-size: 13px;
+            box-sizing: border-box;
+            outline: none;
+        }
+        .modal-box .form-group input:focus,
+        .modal-box .form-group select:focus {
+            border-color: #22c55e;
+            box-shadow: 0 0 0 3px rgba(34,197,94,0.15);
+        }
+        .modal-actions {
+            display: flex;
+            gap: 8px;
+            margin-top: 18px;
+            justify-content: flex-end;
+        }
+
+        /* ========== 按钮样式 ========== */
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 8px 16px;
+            border: none;
+            border-radius: 6px;
+            font-size: 13px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.2s;
+            white-space: nowrap;
+        }
+
+        .btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .btn-primary {
+            background: #22c55e;
+            color: #fff;
+        }
+
+        .btn-primary:hover:not(:disabled) {
+            background: #16a34a;
+            box-shadow: 0 2px 6px rgba(34, 197, 94, 0.4);
+        }
+
+        .btn-secondary {
+            background: #e5e7eb;
+            color: #374151;
+        }
+
+        .btn-secondary:hover:not(:disabled) {
+            background: #d1d5db;
+        }
+
+        .btn-danger {
+            background: #ef4444;
+            color: #fff;
+        }
+
+        .btn-danger:hover:not(:disabled) {
+            background: #dc2626;
+        }
+
+        .btn-blue {
+            background: #3b82f6;
+            color: #fff;
+        }
+
+        .btn-blue:hover:not(:disabled) {
+            background: #2563eb;
+        }
+
+        .btn-green {
+            background: #059669;
+            color: #fff;
+        }
+
+        .btn-green:hover:not(:disabled) {
+            background: #047857;
+        }
+
+        .btn-green:disabled,
+        .btn-blue:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .btn-sm {
+            padding: 4px 10px;
+            font-size: 12px;
+        }
+
+        /* ========== Tab1: 智能识别页面 ========== */
+        .detect-page {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+        }
+
+        .upload-area {
+            border: 2px dashed #a7f3d0;
+            border-radius: 12px;
+            padding: 40px 20px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.2s;
+            background: #f0fdf4;
+            min-height: 300px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 12px;
+        }
+
+        .upload-area:hover,
+        .upload-area.drag-over {
+            border-color: #22c55e;
+            background: #dcfce7;
+        }
+
+        .upload-area .icon {
+            font-size: 48px;
+            color: #22c55e;
+        }
+
+        .upload-area .text {
+            font-size: 14px;
+            color: #6b7280;
+        }
+
+        .upload-area .hint {
+            font-size: 12px;
+            color: #9ca3af;
+        }
+
+        .upload-preview {
+            max-width: 100%;
+            max-height: 280px;
+            border-radius: 8px;
+            object-fit: contain;
+        }
+
+        .canvas-container {
+            background: #f3f4f6;
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 400px;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .canvas-container canvas {
+            max-width: 100%;
+            max-height: 500px;
+            display: block;
+        }
+
+        .detect-actions {
+            display: flex;
+            gap: 10px;
+            margin-top: 12px;
+            justify-content: center;
+        }
+
+        .detect-stats {
+            display: flex;
+            gap: 16px;
+            margin-top: 12px;
+            justify-content: center;
+            flex-wrap: wrap;
+        }
+
+        .stat-item {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            padding: 6px 14px;
+            background: #f9fafb;
+            border-radius: 20px;
+            font-size: 13px;
+            font-weight: 500;
+        }
+
+        .stat-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            display: inline-block;
+        }
+
+        .result-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 13px;
+        }
+
+        .result-table th {
+            background: #f0fdf4;
+            padding: 10px 12px;
+            text-align: left;
+            font-weight: 600;
+            color: #166534;
+            border-bottom: 2px solid #dcfce7;
+        }
+
+        .result-table td {
+            padding: 8px 12px;
+            border-bottom: 1px solid #f3f4f6;
+        }
+
+        .result-table tr:hover td {
+            background: #f9fafb;
+        }
+
+        .class-badge {
+            display: inline-block;
+            padding: 2px 8px;
+            border-radius: 10px;
+            font-size: 12px;
+            font-weight: 500;
+            color: #fff;
+        }
+
+        /* ========== Tab2: 数据标注页面 ========== */
+        .annotation-page {
+            display: grid;
+            grid-template-columns: 300px 1fr;
+            gap: 16px;
+            height: calc(100vh - 100px);
+        }
+
+        /* 左栏 - 图片列表 */
+        .image-panel {
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        .image-panel .card {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            padding: 12px;
+        }
+
+        .image-panel-actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-bottom: 12px;
+        }
+
+        .image-panel-actions .btn {
+            flex: 0 0 auto;
+            min-width: auto;
+            justify-content: center;
+            font-size: 12px;
+            padding: 6px 12px;
+            white-space: nowrap;
+        }
+
+        .image-grid {
+            flex: 1;
+            overflow-y: auto;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+            align-content: start;
+        }
+
+        .image-thumb {
+            border: 2px solid #e5e7eb;
+            border-radius: 8px;
+            overflow: hidden;
+            cursor: pointer;
+            transition: all 0.2s;
+            position: relative;
+            background: #f9fafb;
+        }
+
+        .image-thumb:hover {
+            border-color: #22c55e;
+            box-shadow: 0 2px 8px rgba(34, 197, 94, 0.2);
+        }
+
+        .image-thumb.selected {
+            border-color: #22c55e;
+            box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.3);
+        }
+
+        .image-thumb img {
+            width: 100%;
+            height: 80px;
+            object-fit: cover;
+            display: block;
+        }
+
+        .image-thumb-info {
+            padding: 4px 6px;
+            font-size: 10px;
+        }
+
+        .image-thumb-name {
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            font-weight: 500;
+        }
+
+        .image-thumb-status {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-top: 2px;
+            color: #9ca3af;
+        }
+
+        .image-thumb-status .annotated {
+            color: #22c55e;
+            font-weight: 600;
+        }
+
+        /* 右栏 - 标注编辑器 */
+        .editor-panel {
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        .editor-toolbar {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 10px 16px;
+            background: #fff;
+            border-radius: 12px;
+            box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+            margin-bottom: 12px;
+            flex-wrap: wrap;
+        }
+
+        .editor-toolbar select {
+            padding: 6px 10px;
+            border: 1px solid #d1d5db;
+            border-radius: 6px;
+            font-size: 13px;
+            background: #fff;
+            cursor: pointer;
+        }
+
+        .editor-toolbar .separator {
+            width: 1px;
+            height: 24px;
+            background: #e5e7eb;
+            margin: 0 4px;
+        }
+
+        .annotation-canvas-container {
+            flex: 1;
+            background: #e5e7eb;
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+            overflow: hidden;
+            min-height: 0;
+        }
+
+        .annotation-canvas-container canvas {
+            max-width: 100%;
+            max-height: 100%;
+            display: block;
+            cursor: crosshair;
+        }
+
+        .annotation-list-container {
+            margin-top: 12px;
+            background: #fff;
+            border-radius: 12px;
+            box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+            max-height: 200px;
+            overflow-y: auto;
+        }
+
+        .annotation-list-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 12px;
+        }
+
+        .annotation-list-table th {
+            background: #f0fdf4;
+            padding: 8px 10px;
+            text-align: left;
+            font-weight: 600;
+            color: #166534;
+            border-bottom: 2px solid #dcfce7;
+            position: sticky;
+            top: 0;
+            z-index: 1;
+        }
+
+        .annotation-list-table td {
+            padding: 6px 10px;
+            border-bottom: 1px solid #f3f4f6;
+        }
+
+        .annotation-list-table tr:hover td {
+            background: #f9fafb;
+        }
+
+        .annotation-list-table tr.selected td {
+            background: #dcfce7;
+        }
+
+        /* ========== Tab3: 摄像头识别页面 ========== */
+        .camera-page {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 16px;
+        }
+
+        .camera-container {
+            position: relative;
+            width: 800px;
+            max-width: 100%;
+            background: #1a1a1a;
+            border-radius: 12px;
+            overflow: hidden;
+            aspect-ratio: 4/3;
+        }
+
+        .camera-container video,
+        .camera-container canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+        }
+
+        .camera-container canvas {
+            z-index: 2;
+        }
+
+        .camera-actions {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+
+        .camera-stats {
+            display: flex;
+            gap: 16px;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+
+        /* ========== Toast 消息提示 ========== */
+        .toast-container {
+            position: fixed;
+            top: 72px;
+            right: 20px;
+            z-index: 9999;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .toast {
+            padding: 12px 20px;
+            border-radius: 8px;
+            font-size: 13px;
+            font-weight: 500;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+            animation: toastIn 0.3s ease;
+            max-width: 360px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .toast.success {
+            background: #dcfce7;
+            color: #166534;
+            border-left: 4px solid #22c55e;
+        }
+
+        .toast.error {
+            background: #fef2f2;
+            color: #991b1b;
+            border-left: 4px solid #ef4444;
+        }
+
+        .toast.info {
+            background: #dbeafe;
+            color: #1e40af;
+            border-left: 4px solid #3b82f6;
+        }
+
+        .toast.fade-out {
+            animation: toastOut 0.3s ease forwards;
+        }
+
+        @keyframes toastIn {
+            from { opacity: 0; transform: translateX(40px); }
+            to { opacity: 1; transform: translateX(0); }
+        }
+
+        @keyframes toastOut {
+            from { opacity: 1; transform: translateX(0); }
+            to { opacity: 0; transform: translateX(40px); }
+        }
+
+        /* ========== Loading 动画 ========== */
+        .loading-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(255, 255, 255, 0.85);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 10;
+            border-radius: 12px;
+        }
+
+        .spinner {
+            width: 40px;
+            height: 40px;
+            border: 4px solid #e5e7eb;
+            border-top-color: #22c55e;
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        .loading-text {
+            margin-top: 10px;
+            font-size: 13px;
+            color: #6b7280;
+        }
+
+        /* ========== 类别选择弹窗 ========== */
+        .class-select-popup {
+            position: absolute;
+            z-index: 100;
+            background: #fff;
+            border-radius: 8px;
+            box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
+            padding: 6px;
+            display: none;
+        }
+
+        .class-select-popup.show {
+            display: block;
+        }
+
+        .class-option {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 8px 12px;
+            cursor: pointer;
+            border-radius: 6px;
+            font-size: 13px;
+            transition: background 0.15s;
+        }
+
+        .class-option:hover {
+            background: #f3f4f6;
+        }
+
+        .class-option .dot {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+        }
+
+        /* ========== 隐藏的文件输入 ========== */
+        .hidden-input {
+            display: none;
+        }
+
+        /* ========== 空状态提示 ========== */
+        .empty-state {
+            text-align: center;
+            padding: 40px 20px;
+            color: #9ca3af;
+        }
+
+        .empty-state .icon {
+            font-size: 48px;
+            margin-bottom: 12px;
+        }
+
+        .empty-state .text {
+            font-size: 14px;
+        }
+
+        /* ========== 滚动条美化 ========== */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: #d1d5db;
+            border-radius: 3px;
+        }
+
+        ::-webkit-scrollbar-thumb:hover {
+            background: #9ca3af;
+        }
+
+        /* ========== 内联样式提取 ========== */
+        #detectPreviewImg { display: none; }
+        #detectLoading { display: none; }
+        #detectStats { display: none; }
+        #detectResultCard { display: none; }
+        #annotationLoading { display: none; }
+        #annotationListContainer { display: none; }
+        #cameraStats { display: none; }
+
+        .table-wrapper { overflow-x: auto; }
+        .label-class { font-size: 13px; font-weight: 500; }
+        .label-auto-save { font-size: 12px; color: #6b7280; }
+        .dot-0 { background: #ff0000; }
+        .dot-1 { background: #00ff00; }
+        .dot-2 { background: #ffa500; }
+        .stat-dot-0 { background: #ff0000; }
+        .stat-dot-1 { background: #00ff00; }
+        .stat-dot-2 { background: #ffa500; }
+
+        /* 训练流水线样式 */
+        .step-header { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+        .step-badge { font-size: 11px; padding: 2px 8px; border-radius: 10px; font-weight: 600; }
+        .step-pending { background: #f3f4f6; color: #6b7280; }
+        .step-running { background: #dbeafe; color: #2563eb; }
+        .step-completed { background: #d1fae5; color: #059669; }
+        .step-failed { background: #fee2e2; color: #dc2626; }
+        .step-progress { display: none; align-items: center; gap: 10px; margin: 8px 0; }
+        .progress-bar { flex: 1; height: 8px; background: #e5e7eb; border-radius: 4px; overflow: hidden; }
+        .progress-fill { height: 100%; width: 0%; background: #3b82f6; border-radius: 4px; transition: width 2s ease; }
+        .progress-text { font-size: 12px; color: #6b7280; min-width: 30px; }
+        .step-message { font-size: 12px; color: #6b7280; margin: 4px 0 8px 0; }
+
+        .training-container { max-width: 960px; margin: 0 auto; }
+        .training-section-title { margin-bottom: 12px; }
+        .training-desc { color: #555; font-size: 14px; line-height: 1.6; }
+        .training-subtitle { margin-bottom: 8px; }
+        .step-desc { color: #555; font-size: 13px; }
+        .upload-section-title { margin-bottom: 8px; }
+        .upload-desc { color: #555; font-size: 13px; margin-bottom: 8px; }
+        .upload-input { margin-bottom: 8px; }
+        .upload-result { margin-top: 8px; font-size: 13px; }
+
+        .th-index { width: 40px; }
+        .th-category { width: 100px; }
+        .th-action { width: 60px; }
+        .camera-card { width: 100%; max-width: 840px; }
+
+        .camera-actions { margin-top: 16px; }
+
+        /* ========== 响应式布局 ========== */
+        @media (max-width: 1024px) {
+            .detect-page {
+                grid-template-columns: 1fr;
+            }
+
+            .annotation-page {
+                grid-template-columns: 1fr;
+                height: auto;
+            }
+
+            .image-panel {
+                max-height: 300px;
+            }
+        }
+
+        @media (max-width: 768px) {
+            .navbar {
+                padding: 0 12px;
+                height: auto;
+                flex-wrap: wrap;
+                padding: 10px 12px;
+                gap: 8px;
+            }
+
+            .navbar-title {
+                font-size: 16px;
+                margin-right: 0;
+                width: 100%;
+                text-align: center;
+            }
+
+            .navbar-tabs {
+                width: 100%;
+                justify-content: center;
+            }
+
+            .tab-btn {
+                padding: 6px 12px;
+                font-size: 12px;
+            }
+
+            .main-content {
+                padding: 12px;
+            }
+
+            .camera-container {
+                width: 100%;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- ========== 顶部导航栏 ========== -->
+    <nav class="navbar">
+        <div class="navbar-title">梨花授粉状态智能识别与标注系统</div>
+        <div class="navbar-tabs">
+            <button type="button" class="tab-btn active" onclick="switchTab('detect')">智能识别</button>
+            <button type="button" class="tab-btn" onclick="switchTab('annotation')">数据标注</button>
+            <button type="button" class="tab-btn" onclick="switchTab('camera')">摄像头识别</button>
+            <button type="button" class="tab-btn" onclick="switchTab('training')">训练流水线</button>
+        </div>
+    </nav>
+
+    <!-- ========== 主内容区域 ========== -->
+    <div class="main-content">
+
+        <!-- ===== Tab1: 智能识别页面 ===== -->
+        <div id="tab-detect" class="tab-page active">
+            <!-- 模型状态提示横幅 -->
+            <div id="modelStatusBanner" class="model-banner model-warning">
+                &#9888;&#65039; 正在检查模型状态...
+            </div>
+            <!-- 检测引擎切换 -->
+            <div class="detect-engine-toggle" id="detectEngineToggle">
+                <button type="button" class="detect-engine-btn active" onclick="switchDetectionEngine('yolo')">
+                    &#129302; YOLO 本地检测
+                </button>
+                <button type="button" class="detect-engine-btn" onclick="switchDetectionEngine('ai')">
+                    &#9729; AI 云端检测
+                </button>
+            </div>
+            <!-- AI 配置行（默认隐藏） -->
+            <div class="ai-config-row" id="aiConfigRow" style="display:none;">
+                <label>提供商:</label>
+                <select id="aiProviderSelect" onchange="onAIProviderChange()">
+                    <option value="">-- 选择提供商 --</option>
+                </select>
+                <span id="aiStatusIndicator">
+                    <span class="ai-status-dot disconnected"></span>
+                    <span class="ai-status-text disconnected">未配置</span>
+                </span>
+                <button type="button" class="btn btn-sm" onclick="configureAI()" style="margin-left:4px;">
+                    &#9881; 配置 AI
+                </button>
+            </div>
+            <div class="detect-page">
+                <!-- 左侧：上传区域 -->
+                <div class="card">
+                    <div class="card-title">图片上传</div>
+                    <div class="upload-area" id="detectUploadArea"
+                         onclick="document.getElementById('detectFileInput').click()">
+                        <div class="icon">&#128247;</div>
+                        <div class="text">点击或拖拽图片到此处上传</div>
+                        <div class="hint">支持 JPG / PNG / BMP 格式</div>
+                        <img id="detectPreviewImg" class="upload-preview" alt="预览">
+                    </div>
+                    <input type="file" id="detectFileInput" class="hidden-input"
+                           accept="image/*" onchange="handleDetectFileSelect(event)">
+                    <div class="detect-actions">
+                        <button type="button" class="btn btn-primary" id="detectBtn" onclick="startDetect()"
+                                disabled>
+                            &#128270; 开始识别
+                        </button>
+                        <button type="button" class="btn" id="editAnnotationBtn" onclick="goToEditAnnotation()"
+                                style="background:#2563eb;color:#fff;display:none;">
+                            &#9998; 修改标注
+                        </button>
+                        <button type="button" class="btn" id="saveToTrainingBtn" onclick="saveDetectionToTraining()"
+                                style="background:#f59e0b;color:#fff;display:none;">
+                            &#128230; 保存到训练集
+                        </button>
+                        <button type="button" class="btn btn-secondary" onclick="clearDetect()">
+                            &#128465; 清除
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 右侧：Canvas 显示区域 -->
+                <div class="card">
+                    <div class="card-title">识别结果</div>
+                    <div class="canvas-container" id="detectCanvasContainer">
+                        <canvas id="detectCanvas" width="640" height="480"></canvas>
+                        <div class="loading-overlay" id="detectLoading">
+                            <div class="spinner"></div>
+                            <div class="loading-text">正在识别中...</div>
+                        </div>
+                        <div class="empty-state" id="detectEmpty">
+                            <div class="icon">&#128196;</div>
+                            <div class="text">请上传图片后开始识别</div>
+                        </div>
+                    </div>
+                    <div class="detect-stats" id="detectStats"></div>
+                </div>
+            </div>
+
+            <!-- 底部：识别结果列表 -->
+            <div class="card" id="detectResultCard">
+                <div class="card-title">检测结果详情</div>
+                <div class="table-wrapper">
+                    <table class="result-table" id="detectResultTable">
+                        <thead>
+                            <tr>
+                                <th>序号</th>
+                                <th>类别</th>
+                                <th>置信度</th>
+                                <th>位置 (x, y, w, h)</th>
+                            </tr>
+                        </thead>
+                        <tbody id="detectResultBody"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- ===== Tab2: 数据标注页面 ===== -->
+        <div id="tab-annotation" class="tab-page">
+            <div class="annotation-page">
+                <!-- 左栏 - 图片列表 -->
+                <div class="image-panel">
+                    <div class="card">
+                        <div class="card-title">图片列表</div>
+                        <div class="image-panel-actions">
+                            <button type="button" class="btn btn-primary btn-sm" onclick="batchUploadImages()">
+                                &#128228; 上传
+                            </button>
+                            <button type="button" class="btn btn-blue btn-sm" onclick="batchAutoAnnotate()">
+                                &#9889; 全部自动标注
+                            </button>
+                            <button type="button" class="btn btn-secondary btn-sm" onclick="exportAnnotations()">
+                                &#128190; 导出 YOLO
+                            </button>
+                            <button type="button" class="btn btn-secondary btn-sm" onclick="importAnnotations()">
+                                &#128194; 导入 YOLO
+                            </button>
+                            <button type="button" class="btn btn-secondary btn-sm" onclick="exportVOCAnnotations()" style="margin-left:6px;">
+                                &#128190; 导出 VOC
+                            </button>
+                            <button type="button" class="btn btn-secondary btn-sm" onclick="importVOCAnnotations()">
+                                &#128194; 导入 VOC
+                            </button>
+                        </div>
+                        <input type="file" id="batchUploadInput" class="hidden-input"
+                               accept="image/*" multiple onchange="handleBatchUpload(event)">
+                        <input type="file" id="importInput" class="hidden-input"
+                               accept=".zip,.json,.xml,.csv" onchange="handleImportAnnotations(event)">
+                        <input type="file" id="vocImportInput" class="hidden-input"
+                               accept=".zip,.xml" onchange="handleVOCImport(event)">
+                        <div class="image-grid" id="imageGrid">
+                            <div class="empty-state" id="imageGridEmpty">
+                                <div class="text">暂无图片，请上传</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 右栏 - 标注编辑器 -->
+                <div class="editor-panel">
+                    <!-- 工具栏 -->
+                    <div class="editor-toolbar">
+                        <label class="label-class">类别：</label>
+                        <select id="currentClassSelect" onchange="onCurrentClassChange()">
+                            <option value="0">未授粉 (unpollinated)</option>
+                            <option value="1">已授粉 (pollinated)</option>
+                            <option value="2">花蕾 (bud)</option>
+                        </select>
+                        <div class="separator"></div>
+                        <button type="button" class="btn btn-blue btn-sm" onclick="autoAnnotateCurrent()">
+                            &#9889; 自动标注
+                        </button>
+                        <button type="button" class="btn btn-primary btn-sm" onclick="saveCurrentAnnotations()">
+                            &#128190; 保存标注
+                        </button>
+                        <button type="button" class="btn btn-sm" style="background:#f59e0b;color:#fff;" onclick="saveAnnotationToTraining()">
+                            &#128230; 保存到训练集
+                        </button>
+                        <div class="separator"></div>
+                        <button type="button" class="btn btn-secondary btn-sm" onclick="undoAnnotation()">
+                            &#8630; 撤销
+                        </button>
+                        <button type="button" class="btn btn-danger btn-sm" onclick="deleteSelectedAnnotation()">
+                            &#128465; 删除选中
+                        </button>
+                        <div class="separator"></div>
+                        <label class="label-auto-save">
+                            <input type="checkbox" id="autoSaveCheckbox" checked> 自动保存
+                        </label>
+                    </div>
+
+                    <!-- Canvas 标注编辑区 -->
+                    <div class="annotation-canvas-container" id="annotationCanvasContainer">
+                        <canvas id="annotationCanvas"></canvas>
+                        <div class="loading-overlay" id="annotationLoading">
+                            <div class="spinner"></div>
+                            <div class="loading-text">正在加载...</div>
+                        </div>
+                        <div class="empty-state" id="annotationEmpty">
+                            <div class="icon">&#128444;</div>
+                            <div class="text">请从左侧选择一张图片进行标注</div>
+                        </div>
+                        <!-- 类别选择弹窗 -->
+                        <div class="class-select-popup" id="classSelectPopup">
+                            <div class="class-option" onclick="selectClassForBox(0)">
+                                <span class="dot dot-0"></span> 未授粉 (unpollinated)
+                            </div>
+                            <div class="class-option" onclick="selectClassForBox(1)">
+                                <span class="dot dot-1"></span> 已授粉 (pollinated)
+                            </div>
+                            <div class="class-option" onclick="selectClassForBox(2)">
+                                <span class="dot dot-2"></span> 花蕾 (bud)
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 标注列表 -->
+                    <div class="annotation-list-container" id="annotationListContainer">
+                        <table class="annotation-list-table">
+                            <thead>
+                                <tr>
+                                    <th class="th-index">序号</th>
+                                    <th class="th-category">类别</th>
+                                    <th>位置 (x, y, w, h)</th>
+                                    <th class="th-action">操作</th>
+                                </tr>
+                            </thead>
+                            <tbody id="annotationListBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ===== Tab3: 摄像头识别页面 ===== -->
+        <div id="tab-camera" class="tab-page">
+            <div class="camera-page">
+                <div class="card camera-card">
+                    <div class="card-title">摄像头识别</div>
+                    <div class="camera-container" id="cameraContainer">
+                        <video id="cameraVideo" autoplay muted></video>
+                        <canvas id="cameraCanvas"></canvas>
+                        <div class="empty-state" id="cameraEmpty">
+                            <div class="icon">&#128249;</div>
+                            <div class="text">请开启摄像头</div>
+                        </div>
+                    </div>
+                    <div class="camera-actions">
+                        <button type="button" class="btn btn-primary" id="cameraToggleBtn" onclick="toggleCamera()">
+                            &#128249; 开启摄像头
+                        </button>
+                        <button type="button" class="btn btn-blue" id="cameraDetectBtn" onclick="toggleCameraDetect()" disabled>
+                            &#128270; 开始识别
+                        </button>
+                        <button type="button" class="btn btn-secondary" id="cameraCaptureBtn" onclick="captureCameraFrame()" disabled>
+                            &#128248; 截图保存
+                        </button>
+                    </div>
+                    <div class="camera-stats" id="cameraStats">
+                        <div class="stat-item">
+                            <span class="stat-dot stat-dot-0"></span>
+                            未授粉: <span id="cameraStat0">0</span>
+                        </div>
+                        <div class="stat-item">
+                            <span class="stat-dot stat-dot-1"></span>
+                            已授粉: <span id="cameraStat1">0</span>
+                        </div>
+                        <div class="stat-item">
+                            <span class="stat-dot stat-dot-2"></span>
+                            花蕾: <span id="cameraStat2">0</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ===== Tab4: 训练流水线页面 ===== -->
+        <div id="tab-training" class="tab-page">
+            <div class="training-container">
+                <div class="card">
+                    <h2 class="training-section-title">&#128218; 训练流水线</h2>
+                    <p class="training-desc">
+                        完整流程：<strong>初始训练</strong> &#8594; <strong>自动标注</strong> &#8594; <strong>数据集划分</strong> &#8594; <strong>正式训练</strong>
+                        <br>先使用手动标注数据训练初版模型，再用初版模型自动标注更多图片，最后用全部数据训练最终模型。
+                    </p>
+                </div>
+
+                <div class="card" id="pipelineInfoCard">
+                    <h3 class="training-subtitle">&#128200; 流水线概览</h3>
+                    <div id="pipelineStats">加载中...</div>
+                </div>
+
+                <div class="card" id="step1Card">
+                    <div class="step-header">
+                        <span class="step-badge step-pending" id="step1Badge">待执行</span>
+                        <h3>Step 1: 初始训练</h3>
+                    </div>
+                    <p class="step-desc">用标注系统的手动标注数据训练初版 YOLO 模型（100 epochs）</p>
+                    <div class="step-progress" id="step1Progress">
+                        <div class="progress-bar"><div class="progress-fill" id="step1ProgressFill"></div></div>
+                        <span class="progress-text" id="step1ProgressText">0%</span>
+                    </div>
+                    <div class="step-message" id="step1Message"></div>
+                    <button type="button" class="btn btn-green" id="step1Btn" onclick="startPipelineStep('train_initial')">开始训练</button>
+                </div>
+
+                <div class="card" id="step2Card">
+                    <div class="step-header">
+                        <span class="step-badge step-pending" id="step2Badge">待执行</span>
+                        <h3>Step 2: 自动标注</h3>
+                    </div>
+                    <p class="step-desc">用初版模型对未标注的原始图片进行自动预标注</p>
+                    <div class="step-progress" id="step2Progress">
+                        <div class="progress-bar"><div class="progress-fill" id="step2ProgressFill"></div></div>
+                        <span class="progress-text" id="step2ProgressText">0%</span>
+                    </div>
+                    <div class="step-message" id="step2Message"></div>
+                    <button type="button" class="btn btn-blue" id="step2Btn" onclick="startPipelineStep('auto_label')">开始自动标注</button>
+                </div>
+
+                <div class="card" id="step3Card">
+                    <div class="step-header">
+                        <span class="step-badge step-pending" id="step3Badge">待执行</span>
+                        <h3>Step 3: 划分数据集</h3>
+                    </div>
+                    <p class="step-desc">将所有标注数据划分为 70% 训练集 / 20% 验证集 / 10% 测试集</p>
+                    <div class="step-progress" id="step3Progress">
+                        <div class="progress-bar"><div class="progress-fill" id="step3ProgressFill"></div></div>
+                        <span class="progress-text" id="step3ProgressText">0%</span>
+                    </div>
+                    <div class="step-message" id="step3Message"></div>
+                    <button type="button" class="btn btn-blue" id="step3Btn" onclick="startPipelineStep('split_dataset')">开始划分</button>
+                </div>
+
+                <div class="card" id="step4Card">
+                    <div class="step-header">
+                        <span class="step-badge step-pending" id="step4Badge">待执行</span>
+                        <h3>Step 4: 正式训练</h3>
+                    </div>
+                    <p class="step-desc">使用全部标注数据进行正式训练（200 epochs），生成 best.pt 模型</p>
+                    <div class="step-progress" id="step4Progress">
+                        <div class="progress-bar"><div class="progress-fill" id="step4ProgressFill"></div></div>
+                        <span class="progress-text" id="step4ProgressText">0%</span>
+                    </div>
+                    <div class="step-message" id="step4Message"></div>
+                    <button type="button" class="btn btn-green" id="step4Btn" onclick="startPipelineStep('train_final')">开始正式训练</button>
+                </div>
+
+                <div class="card">
+                    <h3 class="training-subtitle">&#128228; 上传原始图片</h3>
+                    <p class="upload-desc">上传未标注的原始图片供自动标注流程使用。</p>
+                    <input type="file" id="rawImageInput" accept="image/*" multiple class="upload-input">
+                    <button type="button" class="btn btn-blue" onclick="uploadRawImages()">上传</button>
+                    <div id="rawUploadResult" class="upload-result"></div>
+                </div>
+
+                <div class="card" style="border-left:4px solid #8b5cf6;">
+                    <h3 class="training-subtitle">&#128396; LabelImg 标注工具</h3>
+                    <p style="font-size:13px;color:#6b7280;margin-bottom:14px;">
+                        <strong>LabelImg</strong> 是开源图像标注工具，输出 Pascal VOC XML 格式。
+                        标注结果会自动保存到项目的 <code style="background:#f3f4f6;padding:2px 6px;border-radius:4px;">backend/training/manual/images/</code> 目录。
+                    </p>
+                    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+                        <button type="button" class="btn" style="background:#8b5cf6;color:#fff;" onclick="openLabelImg()">
+                            &#128396; 一键打开 LabelImg
+                        </button>
+                        <button type="button" class="btn" style="background:#059669;color:#fff;" onclick="syncLabelImgAnnotations()">
+                            &#128260; 同步 LabelImg 标注
+                        </button>
+                        <button type="button" class="btn" style="background:#2563eb;color:#fff;" onclick="uploadToLabelImg()">
+                            &#128228; 上传图片到 LabelImg
+                        </button>
+                    </div>
+                    <span id="labelImgStatus" style="font-size:12px;color:#6b7280;"></span>
+                    <div style="font-size:12px;color:#9ca3af;margin-top:8px;">
+                        标注类别已预置：unpollinated / pollinated / bud<br>
+                        标注完成后，点击"同步 LabelImg 标注"将标注数据导入系统，然后运行训练流水线。
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast 消息容器 -->
+    <div class="toast-container" id="toastContainer"></div>
+
+    <script>
+    /* ================================================================
+     *  梨花授粉状态智能识别与标注系统 - 前端 JavaScript
+     * ================================================================ */
+
+    // ==================== 常量定义 ====================
+    const API_BASE = 'http://localhost:8000';
+
+    // 类别配置（统一标准）
+    // 0: 未授粉(unpollinated), 1: 已授粉(pollinated), 2: 花蕾(bud)
+    const CLASS_CONFIG = {
+        0: { name: 'unpollinated', label: '未授粉', color: '#ff0000' },
+        1: { name: 'pollinated', label: '已授粉', color: '#00ff00' },
+        2: { name: 'bud', label: '花蕾', color: '#ffa500' }
+    };
+
+    // 模型状态
+    let modelInfo = { is_custom_model: false, can_detect_pear: false };
+
+    // 检查模型状态
+    async function checkModelStatus() {
+        try {
+            const info = await request(`${API_BASE}/api/detection/model-info`);
+            modelInfo = info;
+            updateModelStatusUI(info);
+        } catch (e) {
+            // 后端未启动时忽略
+        }
+    }
+
+    // 更新模型状态UI
+    function updateModelStatusUI(info) {
+        const banner = document.getElementById('modelStatusBanner');
+        if (!banner) return;
+
+        if (info.is_custom_model) {
+            const quality = info.model_quality || 'unknown';
+            const detail = info.quality_detail || '';
+            if (quality === 'good') {
+                banner.className = 'model-banner model-ready';
+                banner.innerHTML = '&#9989; 已加载梨花专用模型（质量良好），可精准识别：未授粉、已授粉、花蕾';
+            } else if (quality === 'fair') {
+                banner.className = 'model-banner model-warning';
+                banner.innerHTML = '&#9888;&#65039; 梨花模型已加载但精度一般。<br>' + detail + '<br>建议：在「数据标注」页面标注更多梨花图片，然后在「训练流水线」重新训练。';
+            } else if (quality === 'poor') {
+                banner.className = 'model-banner model-warning';
+                banner.innerHTML = '&#9888;&#65039; 梨花模型精度极低，检测结果不可靠！<br>' + detail + '<br><b>请先在「数据标注」页面标注更多梨花图片（至少50张），然后在「训练流水线」重新训练。</b>';
+            } else {
+                banner.className = 'model-banner model-ready';
+                banner.innerHTML = '&#9989; 已加载梨花专用模型，可识别：未授粉、已授粉、花蕾';
+            }
+        } else {
+            banner.className = 'model-banner model-warning';
+            banner.innerHTML = '&#9888;&#65039; 当前为通用预训练模型，<b>不能识别梨花</b>。请先使用「数据标注」功能标注梨花图片，然后运行 <code>python train.py</code> 训练专用模型。';
+        }
+
+        const detectBtn = document.getElementById('detectBtn');
+        if (detectionEngine === 'yolo') {
+            if (detectBtn && detectFile) {
+                detectBtn.disabled = false;
+            }
+        }
+    }
+
+    // 生成 UUID
+    function generateUUID() {
+        return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c) {
+            const r = Math.random() * 16 | 0;
+            const v = c === 'x' ? r : (r & 0x3 | 0x8);
+            return v.toString(16);
+        });
+    }
+
+    // ==================== Toast 消息提示 ====================
+    function showToast(message, type = 'info') {
+        const container = document.getElementById('toastContainer');
+        const toast = document.createElement('div');
+        toast.className = `toast ${type}`;
+        const icons = { success: '\u2714', error: '\u2718', info: '\u2139' };
+        toast.innerHTML = `<span>${icons[type] || ''}</span> ${message}`;
+        container.appendChild(toast);
+        // 3秒后自动消失
+        setTimeout(() => {
+            toast.classList.add('fade-out');
+            setTimeout(() => toast.remove(), 300);
+        }, 3000);
+    }
+
+    // ==================== Tab 切换 ====================
+    // ==================== API 调用封装 ====================
+
+    /**
+     * 通用请求方法
+     */
+    async function request(url, options = {}) {
+        try {
+            const response = await fetch(url, options);
+            if (!response.ok) {
+                const errorText = await response.text();
+                throw new Error(`请求失败 (${response.status}): ${errorText}`);
+            }
+            // 判断是否为 JSON 响应
+            const contentType = response.headers.get('content-type');
+            if (contentType && contentType.includes('application/json')) {
+                return await response.json();
+            }
+            return await response.text();
+        } catch (error) {
+            console.error('API请求错误:', error);
+            throw error;
+        }
+    }
+
+    /**
+     * 上传图片
+     */
+    async function uploadImages(files) {
+        const formData = new FormData();
+        for (const file of files) {
+            formData.append('files', file);
+        }
+        return request(`${API_BASE}/api/images/upload`, {
+            method: 'POST',
+            body: formData
+        });
+    }
+
+    /**
+     * 获取图片列表
+     */
+    async function getImageList(page = 1, pageSize = 50) {
+        return request(`${API_BASE}/api/images/?page=${page}&page_size=${pageSize}`);
+    }
+
+    /**
+     * 自动检测（上传图片并检测）
+     */
+    async function detectImage(file) {
+        const formData = new FormData();
+        formData.append('file', file);
+        return request(`${API_BASE}/api/detection/detect-image`, {
+            method: 'POST',
+            body: formData
+        });
+    }
+
+    /**
+     * 自动检测（已存在图片）
+     */
+    async function detectByImageId(imageId) {
+        return request(`${API_BASE}/api/detection/detect/${imageId}`, {
+            method: 'POST'
+        });
+    }
+
+    async function detectImageById(imageId) {
+        return request(`${API_BASE}/api/detection/detect/${imageId}`, {
+            method: 'POST'
+        });
+    }
+
+    async function aiDetectImageById(imageId) {
+        return request(`${API_BASE}/api/ai-detection/detect/${imageId}`, {
+            method: 'POST'
+        });
+    }
+
+    /**
+     * 批量检测
+     */
+    async function batchDetect(imageIds) {
+        return request(`${API_BASE}/api/detection/batch-detect`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ image_ids: imageIds })
+        });
+    }
+
+    /**
+     * 获取标注
+     */
+    async function getAnnotations(imageId) {
+        return request(`${API_BASE}/api/annotations/${imageId}`);
+    }
+
+    /**
+     * 保存标注
+     */
+    async function saveAnnotations(imageId, annotations) {
+        return request(`${API_BASE}/api/annotations/${imageId}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ annotations: annotations })
+        });
+    }
+
+    /**
+     * 删除标注
+     */
+    async function deleteAnnotation(imageId, annotationId) {
+        return request(`${API_BASE}/api/annotations/${imageId}/${annotationId}`, {
+            method: 'DELETE'
+        });
+    }
+
+    /**
+     * 导出标注
+     */
+    async function exportAnnotations(imageIds) {
+        return request(`${API_BASE}/api/annotations/export`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ image_ids: imageIds })
+        });
+    }
+
+    /**
+     * 导入标注
+     */
+    async function importAnnotations(file) {
+        const formData = new FormData();
+        formData.append('file', file);
+        return request(`${API_BASE}/api/annotations/import`, {
+            method: 'POST',
+            body: formData
+        });
+    }
+
+    /**
+     * 获取图片文件 URL
+     */
+    function getImageUrl(imageId) {
+        return `${API_BASE}/api/images/${imageId}/file`;
+    }
+
+    // ================================================================
+    //  Tab1: 智能识别功能
+    // ================================================================
+
+    let detectFile = null;          // 当前上传的文件
+    let detectImageObj = null;      // Image 对象
+    let detectResults = [];         // 识别结果
+    let detectCurrentImageId = null; // 当前检测图片的ID
+    let detectionEngine = 'yolo';   // 当前检测引擎: 'yolo' | 'ai'
+    let aiConfig = {
+        configured: false,
+        current_provider: null,
+        providers: [],
+    };
+
+    // 拖拽上传处理
+    const detectUploadArea = document.getElementById('detectUploadArea');
+
+    detectUploadArea.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        detectUploadArea.classList.add('drag-over');
+    });
+
+    detectUploadArea.addEventListener('dragleave', () => {
+        detectUploadArea.classList.remove('drag-over');
+    });
+
+    detectUploadArea.addEventListener('drop', (e) => {
+        e.preventDefault();
+        detectUploadArea.classList.remove('drag-over');
+        const files = e.dataTransfer.files;
+        if (files.length > 0 && files[0].type.startsWith('image/')) {
+            loadDetectImage(files[0]);
+        }
+    });
+
+    /**
+     * 处理文件选择
+     */
+    function handleDetectFileSelect(event) {
+        const file = event.target.files[0];
+        if (file) loadDetectImage(file);
+    }
+
+    /**
+     * 加载识别图片
+     */
+    function loadDetectImage(file) {
+        detectFile = file;
+        const reader = new FileReader();
+        reader.onload = (e) => {
+            const img = document.getElementById('detectPreviewImg');
+            img.src = e.target.result;
+            img.style.display = 'block';
+            document.querySelector('#detectUploadArea .icon').style.display = 'none';
+            document.querySelector('#detectUploadArea .text').style.display = 'none';
+            document.querySelector('#detectUploadArea .hint').style.display = 'none';
+        };
+        reader.readAsDataURL(file);
+        document.getElementById('detectBtn').disabled = false;
+        showToast('图片已加载，可以开始识别', 'success');
+    }
+
+    /**
+     * 开始识别
+     */
+    async function startDetect() {
+        if (!detectFile) return;
+
+        const loading = document.getElementById('detectLoading');
+        const empty = document.getElementById('detectEmpty');
+        loading.style.display = 'flex';
+        empty.style.display = 'none';
+        document.getElementById('detectBtn').disabled = true;
+
+        try {
+            // 先上传图片到系统获取 image_id
+            const uploadFormData = new FormData();
+            uploadFormData.append('file', detectFile);
+            const uploadResult = await request(`${API_BASE}/api/images/upload`, {
+                method: 'POST',
+                body: uploadFormData,
+            });
+            detectCurrentImageId = uploadResult.image_id;
+
+            let result;
+            if (detectionEngine === 'ai') {
+                result = await aiDetectImageById(detectCurrentImageId);
+            } else {
+                result = await detectImageById(detectCurrentImageId);
+            }
+            detectResults = result.detections || result.results || result || [];
+
+            // 加载图片到 Canvas
+            detectImageObj = new Image();
+            detectImageObj.onload = () => {
+                drawDetectResults();
+                loading.style.display = 'none';
+                document.getElementById('detectResultCard').style.display = 'block';
+                if (detectResults.length > 0) {
+                    document.getElementById('saveToTrainingBtn').style.display = '';
+                    document.getElementById('editAnnotationBtn').style.display = '';
+                }
+                renderDetectResultTable();
+                renderDetectStats();
+                const engineLabel = detectionEngine === 'ai' ? 'AI云端' : 'YOLO';
+                showToast(`${engineLabel}识别完成，共检测到 ${detectResults.length} 个目标`, 'success');
+            };
+            detectImageObj.src = URL.createObjectURL(detectFile);
+        } catch (error) {
+            loading.style.display = 'none';
+            showToast('识别失败: ' + error.message, 'error');
+            document.getElementById('detectBtn').disabled = false;
+        }
+    }
+
+    /**
+     * 在 Canvas 上绘制识别结果
+     */
+    function drawDetectResults() {
+        const canvas = document.getElementById('detectCanvas');
+        const ctx = canvas.getContext('2d');
+        const img = detectImageObj;
+
+        // 设置 Canvas 尺寸
+        const container = document.getElementById('detectCanvasContainer');
+        const maxW = container.clientWidth - 20;
+        const maxH = 500;
+        const scale = Math.min(maxW / img.width, maxH / img.height, 1);
+        canvas.width = img.width * scale;
+        canvas.height = img.height * scale;
+
+        // 绘制图片
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+        // 绘制检测框
+        detectResults.forEach((det, index) => {
+            const bbox = det.bbox || det.box || [0, 0, 0, 0];
+            const classId = det.class_id !== undefined ? det.class_id : (det.category_id || 0);
+            const confidence = det.confidence || det.score || 0;
+            const config = CLASS_CONFIG[classId] || CLASS_CONFIG[0];
+
+            // 转换坐标
+            const x = bbox[0] * scale;
+            const y = bbox[1] * scale;
+            const w = bbox[2] * scale;
+            const h = bbox[3] * scale;
+
+            // 绘制边框
+            ctx.strokeStyle = config.color;
+            ctx.lineWidth = 2;
+            ctx.strokeRect(x, y, w, h);
+
+            // 绘制标签背景
+            const label = `${config.label} ${(confidence * 100).toFixed(1)}%`;
+            ctx.font = '12px sans-serif';
+            const textW = ctx.measureText(label).width + 8;
+            ctx.fillStyle = config.color;
+            ctx.fillRect(x, y - 20, textW, 20);
+
+            // 绘制标签文字
+            ctx.fillStyle = '#fff';
+            ctx.fillText(label, x + 4, y - 6);
+        });
+    }
+
+    /**
+     * 渲染识别统计
+     */
+    function renderDetectStats() {
+        const statsEl = document.getElementById('detectStats');
+        const counts = { 0: 0, 1: 0, 2: 0 };
+
+        detectResults.forEach(det => {
+            const classId = det.class_id !== undefined ? det.class_id : (det.category_id || 0);
+            counts[classId] = (counts[classId] || 0) + 1;
+        });
+
+        statsEl.innerHTML = Object.entries(CLASS_CONFIG).map(([id, cfg]) =>
+            `<div class="stat-item">
+                <span class="stat-dot" style="background:${cfg.color};"></span>
+                ${cfg.label}: ${counts[id]}
+            </div>`
+        ).join('') + `<div class="stat-item">总计: ${detectResults.length}</div>`;
+
+        statsEl.style.display = 'flex';
+    }
+
+    /**
+     * 渲染识别结果表格
+     */
+    function renderDetectResultTable() {
+        const tbody = document.getElementById('detectResultBody');
+        tbody.innerHTML = detectResults.map((det, i) => {
+            const bbox = det.bbox || det.box || [0, 0, 0, 0];
+            const classId = det.class_id !== undefined ? det.class_id : (det.category_id || 0);
+            const confidence = det.confidence || det.score || 0;
+            const config = CLASS_CONFIG[classId] || CLASS_CONFIG[0];
+            return `<tr>
+                <td>${i + 1}</td>
+                <td><span class="class-badge" style="background:${config.color};">${config.label}</span></td>
+                <td>${(confidence * 100).toFixed(1)}%</td>
+                <td>(${bbox[0].toFixed(0)}, ${bbox[1].toFixed(0)}, ${bbox[2].toFixed(0)}, ${bbox[3].toFixed(0)})</td>
+            </tr>`;
+        }).join('');
+    }
+
+    /**
+     * 清除识别结果
+     */
+    function clearDetect() {
+        detectFile = null;
+        detectImageObj = null;
+        detectResults = [];
+        detectCurrentImageId = null;
+        const canvas = document.getElementById('detectCanvas');
+        const ctx = canvas.getContext('2d');
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        document.getElementById('detectPreviewImg').style.display = 'none';
+        document.querySelector('#detectUploadArea .icon').style.display = '';
+        document.querySelector('#detectUploadArea .text').style.display = '';
+        document.querySelector('#detectUploadArea .hint').style.display = '';
+        document.getElementById('detectBtn').disabled = true;
+        document.getElementById('saveToTrainingBtn').style.display = 'none';
+        document.getElementById('editAnnotationBtn').style.display = 'none';
+        document.getElementById('detectResultCard').style.display = 'none';
+        document.getElementById('detectStats').style.display = 'none';
+        document.getElementById('detectEmpty').style.display = 'flex';
+        document.getElementById('detectFileInput').value = '';
+    }
+
+    /**
+     * 保存检测结果到训练集
+     */
+    async function saveDetectionToTraining() {
+        if (!detectResults || detectResults.length === 0) {
+            showToast('没有检测结果可保存', 'error');
+            return;
+        }
+
+        if (!detectCurrentImageId) {
+            showToast('请先上传图片进行检测', 'error');
+            return;
+        }
+
+        try {
+            const annotations = detectResults.map(det => ({
+                class_id: det.class_id !== undefined ? det.class_id : (det.category_id || 0),
+                bbox: det.bbox,
+            }));
+
+            const res = await request(`${API_BASE}/api/training/save-to-training`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    image_id: detectCurrentImageId,
+                    annotations: annotations,
+                    source: detectionEngine === 'ai' ? 'ai' : 'detection',
+                }),
+            });
+
+            showToast(res.message || '已保存到训练集', 'success');
+        } catch (error) {
+            showToast('保存失败: ' + error.message, 'error');
+        }
+    }
+
+    /**
+     * 跳转到标注页面修改检测结果
+     */
+    async function goToEditAnnotation() {
+        if (!detectResults || detectResults.length === 0) {
+            showToast('没有检测结果可修改', 'error');
+            return;
+        }
+
+        if (!detectCurrentImageId) {
+            showToast('请先上传图片进行检测', 'error');
+            return;
+        }
+
+        try {
+            const imgW = detectImageObj ? detectImageObj.naturalWidth : 640;
+            const imgH = detectImageObj ? detectImageObj.naturalHeight : 480;
+
+            const yoloAnnotations = detectResults.map(det => {
+                const classId = det.class_id !== undefined ? det.class_id : (det.category_id || 0);
+                const config = CLASS_CONFIG[classId] || CLASS_CONFIG[0];
+                const bbox = det.bbox || [0, 0, 0, 0];
+                const [px, py, pw, ph] = bbox;
+
+                const x_center = (px + pw / 2) / imgW;
+                const y_center = (py + ph / 2) / imgH;
+                const norm_w = pw / imgW;
+                const norm_h = ph / imgH;
+
+                return {
+                    id: generateUUID(),
+                    class_id: classId,
+                    class_name: config.name,
+                    bbox: [x_center, y_center, norm_w, norm_h],
+                };
+            });
+
+            await saveAnnotations(detectCurrentImageId, yoloAnnotations);
+
+            switchTab('annotation');
+
+            setTimeout(async () => {
+                await loadImageList();
+                const thumbEl = document.querySelector(`.image-thumb[onclick*="${detectCurrentImageId}"]`);
+                await selectImage(detectCurrentImageId, thumbEl);
+                showToast('已加载检测结果，可在此修改标注', 'success');
+            }, 300);
+
+        } catch (error) {
+            showToast('跳转标注页面失败: ' + error.message, 'error');
+        }
+    }
+
+    // ========== AI 检测引擎相关函数 ==========
+
+    /**
+     * 切换检测引擎
+     */
+    function switchDetectionEngine(engine) {
+        detectionEngine = engine;
+        document.querySelectorAll('.detect-engine-btn').forEach(btn => btn.classList.remove('active'));
+        const btns = document.querySelectorAll('.detect-engine-btn');
+        if (engine === 'yolo') {
+            btns[0].classList.add('active');
+        } else {
+            btns[1].classList.add('active');
+        }
+        const aiRow = document.getElementById('aiConfigRow');
+        aiRow.style.display = engine === 'ai' ? 'flex' : 'none';
+        if (engine === 'ai' && aiConfig.providers.length === 0) {
+            loadAIProviders();
+        }
+        updateDetectBtnText();
+        updateDetectBtnState();
+    }
+
+    function updateDetectBtnState() {
+        const detectBtn = document.getElementById('detectBtn');
+        if (!detectBtn) return;
+        if (detectionEngine === 'ai') {
+            const selectEl = document.getElementById('aiProviderSelect');
+            const selectedProvider = selectEl ? selectEl.value : '';
+            const currentProviderInfo = (aiConfig.providers || []).find(p => p.id === (selectedProvider || aiConfig.current_provider));
+            const canDetect = aiConfig.configured && (currentProviderInfo ? currentProviderInfo.supports_vision : aiConfig.supports_vision);
+            detectBtn.disabled = !canDetect || !detectFile;
+        } else {
+            detectBtn.disabled = !detectFile;
+        }
+    }
+
+    /**
+     * 更新检测按钮文字
+     */
+    function updateDetectBtnText() {
+        const btn = document.getElementById('detectBtn');
+        if (detectionEngine === 'ai') {
+            btn.innerHTML = '&#9729; AI 云端识别';
+        } else {
+            btn.innerHTML = '&#128270; 开始识别';
+        }
+    }
+
+    /**
+     * 加载 AI 提供商列表
+     */
+    async function loadAIProviders() {
+        try {
+            const config = await request(`${API_BASE}/api/ai-detection/providers`);
+            aiConfig = config;
+            updateAIProviderSelect();
+            updateAIStatusUI();
+        } catch (e) {
+            console.error('加载 AI 配置失败:', e);
+        }
+    }
+
+    /**
+     * 更新提供商下拉框
+     */
+    function updateAIProviderSelect() {
+        const select = document.getElementById('aiProviderSelect');
+        select.innerHTML = '<option value="">-- 选择提供商 --</option>';
+        (aiConfig.providers || []).forEach(p => {
+            const selected = p.id === aiConfig.current_provider ? ' selected' : '';
+            select.innerHTML += `<option value="${p.id}"${selected}>${p.name}</option>`;
+        });
+    }
+
+    /**
+     * 提供商选择变化
+     */
+    function onAIProviderChange() {
+        updateAIStatusUI();
+        updateDetectBtnState();
+    }
+
+    /**
+     * 更新 AI 状态指示器
+     */
+    function updateAIStatusUI() {
+        const indicator = document.getElementById('aiStatusIndicator');
+        if (!indicator) return;
+        const dot = indicator.querySelector('.ai-status-dot');
+        const text = indicator.querySelector('.ai-status-text');
+        const selectEl = document.getElementById('aiProviderSelect');
+        const selectedProvider = selectEl ? selectEl.value : '';
+
+        const currentProviderInfo = (aiConfig.providers || []).find(p => p.id === (selectedProvider || aiConfig.current_provider));
+
+        if (aiConfig.configured && currentProviderInfo && currentProviderInfo.supports_vision) {
+            dot.className = 'ai-status-dot connected';
+            text.className = 'ai-status-text connected';
+            text.textContent = '已连接 · 支持图片识别';
+        } else if (aiConfig.configured && currentProviderInfo && !currentProviderInfo.supports_vision) {
+            dot.className = 'ai-status-dot disconnected';
+            text.className = 'ai-status-text disconnected';
+            text.textContent = '不支持图片识别，请切换提供商';
+        } else if (aiConfig.configured && !aiConfig.supports_vision) {
+            dot.className = 'ai-status-dot disconnected';
+            text.className = 'ai-status-text disconnected';
+            text.textContent = '不支持图片识别';
+        } else {
+            dot.className = 'ai-status-dot disconnected';
+            text.className = 'ai-status-text disconnected';
+            text.textContent = '未配置';
+        }
+
+        const detectBtn = document.getElementById('detectBtn');
+        if (detectionEngine === 'ai') {
+            const canDetect = aiConfig.configured && (currentProviderInfo ? currentProviderInfo.supports_vision : aiConfig.supports_vision);
+            if (detectBtn) {
+                detectBtn.disabled = !canDetect || !detectFile;
+            }
+        }
+    }
+
+    /**
+     * 打开 AI 配置弹窗
+     */
+    function configureAI() {
+        const select = document.getElementById('aiProviderSelect');
+        const modalProvider = document.getElementById('aiConfigProvider');
+        if (select.value) {
+            modalProvider.value = select.value;
+        }
+        document.getElementById('aiConfigModal').classList.add('show');
+    }
+
+    /**
+     * 关闭 AI 配置弹窗
+     */
+    function closeAIConfig() {
+        document.getElementById('aiConfigModal').classList.remove('show');
+    }
+
+    /**
+     * 保存 AI 配置
+     */
+    async function saveAIConfig() {
+        const provider = document.getElementById('aiConfigProvider').value;
+        const apiKey = document.getElementById('aiConfigApiKey').value.trim();
+        const apiBaseUrl = document.getElementById('aiConfigBaseUrl').value.trim() || null;
+        const modelName = document.getElementById('aiConfigModel').value.trim() || null;
+
+        if (!provider || !apiKey) {
+            showToast('请选择提供商并输入 API Key', 'error');
+            return;
+        }
+
+        try {
+            await request(`${API_BASE}/api/ai-detection/configure`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    provider: provider,
+                    api_key: apiKey,
+                    api_base_url: apiBaseUrl,
+                    model_name: modelName,
+                })
+            });
+            showToast('AI 配置已保存', 'success');
+            closeAIConfig();
+            await loadAIProviders();
+            updateAIStatusUI();
+        } catch (error) {
+            showToast('配置失败: ' + error.message, 'error');
+        }
+    }
+
+    /**
+     * 测试 AI 连接
+     */
+    async function testAIConnection() {
+        const provider = document.getElementById('aiConfigProvider').value;
+        const apiKey = document.getElementById('aiConfigApiKey').value.trim();
+        const apiBaseUrl = document.getElementById('aiConfigBaseUrl').value.trim() || null;
+        const modelName = document.getElementById('aiConfigModel').value.trim() || null;
+
+        if (!provider || !apiKey) {
+            showToast('请先输入 API Key', 'error');
+            return;
+        }
+
+        showToast('正在测试连接...', 'info');
+
+        try {
+            const body = { provider: provider, api_key: apiKey };
+            if (apiBaseUrl) body.api_base_url = apiBaseUrl;
+            if (modelName) body.model_name = modelName;
+
+            const result = await request(`${API_BASE}/api/ai-detection/test`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(body),
+            });
+
+            if (result.success) {
+                showToast('连接成功！' + (result.message || ''), 'success');
+            } else {
+                showToast('连接失败: ' + (result.message || '未知错误'), 'error');
+            }
+        } catch (error) {
+            showToast('测试失败: ' + error.message, 'error');
+        }
+    }
+
+    /**
+     * AI 云端检测
+     */
+    async function aiDetectImage(file) {
+        const formData = new FormData();
+        formData.append('file', file);
+        return request(`${API_BASE}/api/ai-detection/detect`, {
+            method: 'POST',
+            body: formData,
+        });
+    }
+
+    // ================================================================
+    //  Tab2: 数据标注功能
+    // ================================================================
+
+    // 标注系统状态
+    const annotationState = {
+        imageList: [],               // 图片列表
+        currentImageId: null,        // 当前选中的图片ID
+        currentImageObj: null,       // 当前图片的 Image 对象
+        currentImageInfo: null,      // 当前图片信息
+        annotations: [],             // 当前图片的标注列表
+        selectedAnnotationId: null,  // 选中的标注ID
+        undoStack: [],               // 撤销栈
+        // Canvas 交互状态
+        interactionMode: 'idle',     // idle | drawing | moving | resizing
+        drawStart: null,             // 画框起始点
+        tempBox: null,               // 临时画框
+        pendingBox: null,            // 等待选择类别的框
+        dragOffset: null,            // 拖拽偏移
+        resizeHandle: null,          // 调整手柄索引
+        // Canvas 缩放信息
+        canvasScale: 1,
+        canvasOffsetX: 0,
+        canvasOffsetY: 0
+    };
+
+    const HANDLE_SIZE = 8;  // 调整手柄大小
+
+    let _imageGridEmptyEl = null;
+
+    /**
+     * 加载图片列表
+     */
+    async function loadImageList() {
+        try {
+            const result = await getImageList();
+            annotationState.imageList = result.images || result.items || result || [];
+            renderImageGrid();
+        } catch (error) {
+            console.error('加载图片列表失败:', error);
+            // 如果后端不可用，使用空列表
+            annotationState.imageList = [];
+            renderImageGrid();
+        }
+    }
+
+    /**
+     * 渲染图片缩略图网格
+     */
+    function renderImageGrid() {
+        const grid = document.getElementById('imageGrid');
+        if (!_imageGridEmptyEl) {
+            _imageGridEmptyEl = document.getElementById('imageGridEmpty');
+        }
+
+        if (annotationState.imageList.length === 0) {
+            grid.innerHTML = '';
+            if (_imageGridEmptyEl) {
+                grid.appendChild(_imageGridEmptyEl);
+                _imageGridEmptyEl.style.display = 'block';
+            }
+            return;
+        }
+
+        if (_imageGridEmptyEl) {
+            _imageGridEmptyEl.style.display = 'none';
+        }
+        grid.innerHTML = annotationState.imageList.map(img => {
+            const isSelected = img.image_id === annotationState.currentImageId;
+            const thumbUrl = getImageUrl(img.image_id);
+            const annotated = img.annotation_count > 0 || img.annotated;
+            return `<div class="image-thumb ${isSelected ? 'selected' : ''}"
+                         onclick="selectImage('${img.image_id}', this)"
+                         title="${img.filename || '未命名'}">
+                <img src="${thumbUrl}" alt="${img.filename || '未命名'}"
+                     onerror="this.src='data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%22100%22 height=%2280%22><rect fill=%22%23e5e7eb%22 width=%22100%22 height=%2280%22/><text x=%2250%25%22 y=%2250%25%22 text-anchor=%22middle%22 fill=%22%239ca3af%22 font-size=%2212%22>图片</text></svg>'">
+                <div class="image-thumb-info">
+                    <div class="image-thumb-name">${img.filename || '未命名'}</div>
+                    <div class="image-thumb-status">
+                        <span>${img.annotation_count || 0} 个标注</span>
+                        <span class="${annotated ? 'annotated' : ''}">${annotated ? '已标注' : '未标注'}</span>
+                    </div>
+                </div>
+            </div>`;
+        }).join('');
+    }
+
+    /**
+     * 批量上传图片
+     */
+    async function batchUploadImages() {
+        document.getElementById('batchUploadInput').click();
+    }
+
+    /**
+     * 处理批量上传
+     */
+    async function handleBatchUpload(event) {
+        const files = event.target.files;
+        if (!files || files.length === 0) return;
+
+        try {
+            const result = await uploadImages(files);
+            showToast(`成功上传 ${files.length} 张图片`, 'success');
+            await loadImageList();
+        } catch (error) {
+            showToast('上传失败: ' + error.message, 'error');
+        }
+        event.target.value = '';
+    }
+
+    /**
+     * 选择图片进行标注
+     */
+    async function selectImage(imageId, thumbEl) {
+        // 如果有未保存的标注，先提示
+        if (annotationState.currentImageId && annotationState.annotations.length > 0) {
+            const autoSave = document.getElementById('autoSaveCheckbox').checked;
+            if (autoSave) {
+                await saveCurrentAnnotations(true);
+            }
+        }
+
+        annotationState.currentImageId = imageId;
+        annotationState.selectedAnnotationId = null;
+        annotationState.undoStack = [];
+
+        // 更新缩略图选中状态
+        document.querySelectorAll('.image-thumb').forEach(el => el.classList.remove('selected'));
+        if (thumbEl) {
+            thumbEl.classList.add('selected');
+        }
+
+        // 加载图片
+        const loading = document.getElementById('annotationLoading');
+        const empty = document.getElementById('annotationEmpty');
+        loading.style.display = 'flex';
+        empty.style.display = 'none';
+
+        try {
+            // 加载图片对象
+            const img = new Image();
+            img.onload = () => {
+                annotationState.currentImageObj = img;
+                loading.style.display = 'none';
+                initAnnotationCanvas();
+                loadAnnotationsForImage(imageId);
+            };
+            img.onerror = () => {
+                loading.style.display = 'none';
+                empty.style.display = 'flex';
+                showToast('图片加载失败', 'error');
+            };
+            img.src = getImageUrl(imageId);
+
+            // 获取图片信息
+            const imgInfo = annotationState.imageList.find(i => i.image_id === imageId);
+            annotationState.currentImageInfo = imgInfo || { image_id: imageId };
+        } catch (error) {
+            loading.style.display = 'none';
+            showToast('加载图片失败: ' + error.message, 'error');
+        }
+    }
+
+    /**
+     * 加载图片的标注数据
+     */
+    async function loadAnnotationsForImage(imageId) {
+        try {
+            const result = await getAnnotations(imageId);
+            const annList = result.annotations || result || [];
+            const imgW = result.image_width || (annotationState.currentImageObj ? annotationState.currentImageObj.naturalWidth : 640);
+            const imgH = result.image_height || (annotationState.currentImageObj ? annotationState.currentImageObj.naturalHeight : 480);
+
+            annotationState.annotations = annList.map(ann => {
+                const [xc, yc, nw, nh] = ann.bbox || [0, 0, 0, 0];
+                const px = (xc - nw / 2) * imgW;
+                const py = (yc - nh / 2) * imgH;
+                const pw = nw * imgW;
+                const ph = nh * imgH;
+                return {
+                    id: ann.id || generateUUID(),
+                    class_id: ann.class_id,
+                    class_name: CLASS_CONFIG[ann.class_id]?.name || 'bud',
+                    bbox: [px, py, pw, ph],
+                    color: CLASS_CONFIG[ann.class_id]?.color || '#22c55e'
+                };
+            });
+            renderAnnotationCanvas();
+            renderAnnotationList();
+        } catch (error) {
+            annotationState.annotations = [];
+            renderAnnotationCanvas();
+            renderAnnotationList();
+        }
+    }
+
+    /**
+     * 初始化标注 Canvas
+     */
+    function initAnnotationCanvas() {
+        const canvas = document.getElementById('annotationCanvas');
+        const container = document.getElementById('annotationCanvasContainer');
+        const img = annotationState.currentImageObj;
+
+        if (!img) return;
+
+        // 计算缩放比例使图片适应容器
+        const containerW = container.clientWidth - 20;
+        const containerH = container.clientHeight - 20;
+        const scale = Math.min(containerW / img.width, containerH / img.height, 1);
+
+        canvas.width = img.width * scale;
+        canvas.height = img.height * scale;
+
+        annotationState.canvasScale = scale;
+        annotationState.canvasOffsetX = 0;
+        annotationState.canvasOffsetY = 0;
+
+        document.getElementById('annotationEmpty').style.display = 'none';
+        document.getElementById('annotationListContainer').style.display = 'block';
+    }
+
+    /**
+     * 渲染标注 Canvas
+     */
+    function renderAnnotationCanvas() {
+        const canvas = document.getElementById('annotationCanvas');
+        const ctx = canvas.getContext('2d');
+        const img = annotationState.currentImageObj;
+        if (!img) return;
+
+        const scale = annotationState.canvasScale;
+
+        // 清除并绘制图片
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+        // 绘制所有标注框
+        annotationState.annotations.forEach(ann => {
+            const isSelected = ann.id === annotationState.selectedAnnotationId;
+            drawAnnotationBox(ctx, ann, scale, isSelected);
+        });
+
+        // 绘制临时画框
+        if (annotationState.tempBox) {
+            const tb = annotationState.tempBox;
+            const currentClassId = parseInt(document.getElementById('currentClassSelect').value);
+            const config = CLASS_CONFIG[currentClassId];
+            ctx.strokeStyle = config.color;
+            ctx.lineWidth = 2;
+            ctx.setLineDash([5, 5]);
+            ctx.strokeRect(tb.x * scale, tb.y * scale, tb.w * scale, tb.h * scale);
+            ctx.setLineDash([]);
+        }
+    }
+
+    /**
+     * 绘制单个标注框
+     */
+    function drawAnnotationBox(ctx, ann, scale, isSelected) {
+        const config = CLASS_CONFIG[ann.class_id] || CLASS_CONFIG[0];
+        const [x, y, w, h] = ann.bbox;
+
+        // 绘制边框
+        ctx.strokeStyle = config.color;
+        ctx.lineWidth = isSelected ? 3 : 2;
+        ctx.strokeRect(x * scale, y * scale, w * scale, h * scale);
+
+        // 选中时绘制半透明填充
+        if (isSelected) {
+            ctx.fillStyle = config.color + '20';
+            ctx.fillRect(x * scale, y * scale, w * scale, h * scale);
+        }
+
+        // 绘制标签
+        const label = config.label;
+        ctx.font = 'bold 12px sans-serif';
+        const textW = ctx.measureText(label).width + 8;
+        const labelH = 18;
+        ctx.fillStyle = config.color;
+        ctx.fillRect(x * scale, y * scale - labelH, textW, labelH);
+        ctx.fillStyle = '#fff';
+        ctx.fillText(label, x * scale + 4, y * scale - 5);
+
+        // 选中时绘制8个调整手柄
+        if (isSelected) {
+            drawResizeHandles(ctx, ann.bbox, scale);
+        }
+    }
+
+    /**
+     * 绘制8个调整手柄
+     */
+    function drawResizeHandles(ctx, bbox, scale) {
+        const [x, y, w, h] = bbox;
+        const handles = getHandlePositions(bbox, scale);
+
+        handles.forEach(handle => {
+            ctx.fillStyle = '#fff';
+            ctx.strokeStyle = '#166534';
+            ctx.lineWidth = 2;
+            ctx.fillRect(handle.x - HANDLE_SIZE / 2, handle.y - HANDLE_SIZE / 2,
+                         HANDLE_SIZE, HANDLE_SIZE);
+            ctx.strokeRect(handle.x - HANDLE_SIZE / 2, handle.y - HANDLE_SIZE / 2,
+                          HANDLE_SIZE, HANDLE_SIZE);
+        });
+    }
+
+    /**
+     * 获取8个手柄的位置（Canvas 坐标）
+     */
+    function getHandlePositions(bbox, scale) {
+        const [x, y, w, h] = bbox;
+        const cx = x + w / 2;
+        const cy = y + h / 2;
+        return [
+            { x: x * scale, y: y * scale, cursor: 'nw-resize', type: 'tl' },           // 左上
+            { x: cx * scale, y: y * scale, cursor: 'n-resize', type: 'tc' },          // 上中
+            { x: (x + w) * scale, y: y * scale, cursor: 'ne-resize', type: 'tr' },    // 右上
+            { x: (x + w) * scale, y: cy * scale, cursor: 'e-resize', type: 'mr' },    // 右中
+            { x: (x + w) * scale, y: (y + h) * scale, cursor: 'se-resize', type: 'br' }, // 右下
+            { x: cx * scale, y: (y + h) * scale, cursor: 's-resize', type: 'bc' },    // 下中
+            { x: x * scale, y: (y + h) * scale, cursor: 'sw-resize', type: 'bl' },    // 左下
+            { x: x * scale, y: cy * scale, cursor: 'w-resize', type: 'ml' }           // 左中
+        ];
+    }
+
+    // ==================== Canvas 鼠标交互 ====================
+
+    const annoCanvas = document.getElementById('annotationCanvas');
+
+    /**
+     * Canvas 坐标转图片坐标
+     */
+    function canvasToImage(canvasX, canvasY) {
+        const scale = annotationState.canvasScale;
+        return {
+            x: canvasX / scale,
+            y: canvasY / scale
+        };
+    }
+
+    /**
+     * 获取鼠标在 Canvas 上的坐标
+     */
+    function getCanvasMousePos(e) {
+        const rect = annoCanvas.getBoundingClientRect();
+        return {
+            x: e.clientX - rect.left,
+            y: e.clientY - rect.top
+        };
+    }
+
+    /**
+     * 检测点击了哪个手柄
+     */
+    function hitTestHandle(canvasX, canvasY) {
+        if (!annotationState.selectedAnnotationId) return null;
+        const ann = annotationState.annotations.find(a => a.id === annotationState.selectedAnnotationId);
+        if (!ann) return null;
+
+        const scale = annotationState.canvasScale;
+        const handles = getHandlePositions(ann.bbox, scale);
+
+        for (let i = 0; i < handles.length; i++) {
+            const h = handles[i];
+            if (Math.abs(canvasX - h.x) <= HANDLE_SIZE &&
+                Math.abs(canvasY - h.y) <= HANDLE_SIZE) {
+                return { index: i, handle: h };
+            }
+        }
+        return null;
+    }
+
+    /**
+     * 检测点击了哪个标注框
+     */
+    function hitTestAnnotation(canvasX, canvasY) {
+        const scale = annotationState.canvasScale;
+        const imgPos = canvasToImage(canvasX, canvasY);
+
+        // 从后往前检测（后绘制的在上层）
+        for (let i = annotationState.annotations.length - 1; i >= 0; i--) {
+            const ann = annotationState.annotations[i];
+            const [x, y, w, h] = ann.bbox;
+            if (imgPos.x >= x && imgPos.x <= x + w &&
+                imgPos.y >= y && imgPos.y <= y + h) {
+                return ann;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * 鼠标按下事件
+     */
+    annoCanvas.addEventListener('mousedown', (e) => {
+        if (e.button === 2) return; // 右键另外处理
+        if (!annotationState.currentImageObj) return;
+
+        const pos = getCanvasMousePos(e);
+        const scale = annotationState.canvasScale;
+
+        // 1. 检测是否点击了手柄
+        const handleHit = hitTestHandle(pos.x, pos.y);
+        if (handleHit) {
+            annotationState.interactionMode = 'resizing';
+            annotationState.resizeHandle = handleHit;
+            // 保存当前标注的副本用于撤销
+            pushUndo();
+            return;
+        }
+
+        // 2. 检测是否点击了标注框
+        const annHit = hitTestAnnotation(pos.x, pos.y);
+        if (annHit) {
+            annotationState.selectedAnnotationId = annHit.id;
+            annotationState.interactionMode = 'moving';
+            const imgPos = canvasToImage(pos.x, pos.y);
+            annotationState.dragOffset = {
+                x: imgPos.x - annHit.bbox[0],
+                y: imgPos.y - annHit.bbox[1]
+            };
+            pushUndo();
+            renderAnnotationCanvas();
+            renderAnnotationList();
+            return;
+        }
+
+        // 3. 没有点击到标注框，开始画新框
+        annotationState.selectedAnnotationId = null;
+        annotationState.interactionMode = 'drawing';
+        const imgPos = canvasToImage(pos.x, pos.y);
+        annotationState.drawStart = imgPos;
+        annotationState.tempBox = { x: imgPos.x, y: imgPos.y, w: 0, h: 0 };
+        renderAnnotationCanvas();
+        renderAnnotationList();
+    });
+
+    /**
+     * 鼠标移动事件
+     */
+    annoCanvas.addEventListener('mousemove', (e) => {
+        if (!annotationState.currentImageObj) return;
+        const pos = getCanvasMousePos(e);
+        const scale = annotationState.canvasScale;
+        const imgPos = canvasToImage(pos.x, pos.y);
+
+        // 更新鼠标样式
+        if (annotationState.interactionMode === 'idle') {
+            const handleHit = hitTestHandle(pos.x, pos.y);
+            if (handleHit) {
+                annoCanvas.style.cursor = handleHit.handle.cursor;
+            } else {
+                const annHit = hitTestAnnotation(pos.x, pos.y);
+                annoCanvas.style.cursor = annHit ? 'move' : 'crosshair';
+            }
+        }
+
+        // 画框模式
+        if (annotationState.interactionMode === 'drawing') {
+            const start = annotationState.drawStart;
+            annotationState.tempBox = {
+                x: Math.min(start.x, imgPos.x),
+                y: Math.min(start.y, imgPos.y),
+                w: Math.abs(imgPos.x - start.x),
+                h: Math.abs(imgPos.y - start.y)
+            };
+            renderAnnotationCanvas();
+        }
+
+        // 移动模式
+        if (annotationState.interactionMode === 'moving' && annotationState.selectedAnnotationId) {
+            const ann = annotationState.annotations.find(a => a.id === annotationState.selectedAnnotationId);
+            if (ann) {
+                const newX = imgPos.x - annotationState.dragOffset.x;
+                const newY = imgPos.y - annotationState.dragOffset.y;
+                ann.bbox[0] = Math.max(0, newX);
+                ann.bbox[1] = Math.max(0, newY);
+                renderAnnotationCanvas();
+                renderAnnotationList();
+            }
+        }
+
+        // 缩放模式
+        if (annotationState.interactionMode === 'resizing' && annotationState.selectedAnnotationId) {
+            const ann = annotationState.annotations.find(a => a.id === annotationState.selectedAnnotationId);
+            if (ann) {
+                resizeAnnotation(ann, imgPos);
+                renderAnnotationCanvas();
+                renderAnnotationList();
+            }
+        }
+    });
+
+    /**
+     * 鼠标松开事件
+     */
+    annoCanvas.addEventListener('mouseup', (e) => {
+        if (!annotationState.currentImageObj) return;
+
+        // 画框完成
+        if (annotationState.interactionMode === 'drawing') {
+            const tb = annotationState.tempBox;
+            if (tb && tb.w > 5 && tb.h > 5) {
+                // 将临时框保存到 pendingBox 中，等选择类别后再清除
+                annotationState.pendingBox = { ...tb };
+                annotationState.tempBox = null;
+                annotationState.drawStart = null;
+                // 显示类别选择弹窗
+                showClassSelectPopup(e.clientX, e.clientY);
+            } else {
+                // 框太小，直接清除
+                annotationState.tempBox = null;
+                annotationState.drawStart = null;
+            }
+        }
+
+        annotationState.interactionMode = 'idle';
+        annotationState.dragOffset = null;
+        annotationState.resizeHandle = null;
+        renderAnnotationCanvas();
+    });
+
+    /**
+     * 鼠标离开 Canvas
+     */
+    annoCanvas.addEventListener('mouseleave', () => {
+        if (annotationState.interactionMode === 'drawing') {
+            annotationState.tempBox = null;
+            annotationState.drawStart = null;
+            annotationState.interactionMode = 'idle';
+            renderAnnotationCanvas();
+        }
+    });
+
+    /**
+     * 右键删除标注
+     */
+    annoCanvas.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        if (!annotationState.currentImageObj) return;
+
+        const pos = getCanvasMousePos(e);
+        const annHit = hitTestAnnotation(pos.x, pos.y);
+        if (annHit) {
+            pushUndo();
+            annotationState.annotations = annotationState.annotations.filter(a => a.id !== annHit.id);
+            if (annotationState.selectedAnnotationId === annHit.id) {
+                annotationState.selectedAnnotationId = null;
+            }
+            renderAnnotationCanvas();
+            renderAnnotationList();
+            autoSaveIfNeeded();
+            showToast('已删除标注', 'info');
+        }
+    });
+
+    /**
+     * 调整标注框大小
+     */
+    function resizeAnnotation(ann, imgPos) {
+        const [x, y, w, h] = ann.bbox;
+        const handle = annotationState.resizeHandle.handle;
+        const minSize = 10;
+
+        switch (handle.type) {
+            case 'tl': // 左上
+                ann.bbox[2] = Math.max(minSize, w + (x - imgPos.x));
+                ann.bbox[3] = Math.max(minSize, h + (y - imgPos.y));
+                ann.bbox[0] = x + w - ann.bbox[2];
+                ann.bbox[1] = y + h - ann.bbox[3];
+                break;
+            case 'tc': // 上中
+                ann.bbox[3] = Math.max(minSize, h + (y - imgPos.y));
+                ann.bbox[1] = y + h - ann.bbox[3];
+                break;
+            case 'tr': // 右上
+                ann.bbox[2] = Math.max(minSize, imgPos.x - x);
+                ann.bbox[3] = Math.max(minSize, h + (y - imgPos.y));
+                ann.bbox[1] = y + h - ann.bbox[3];
+                break;
+            case 'mr': // 右中
+                ann.bbox[2] = Math.max(minSize, imgPos.x - x);
+                break;
+            case 'br': // 右下
+                ann.bbox[2] = Math.max(minSize, imgPos.x - x);
+                ann.bbox[3] = Math.max(minSize, imgPos.y - y);
+                break;
+            case 'bc': // 下中
+                ann.bbox[3] = Math.max(minSize, imgPos.y - y);
+                break;
+            case 'bl': // 左下
+                ann.bbox[2] = Math.max(minSize, w + (x - imgPos.x));
+                ann.bbox[3] = Math.max(minSize, imgPos.y - y);
+                ann.bbox[0] = x + w - ann.bbox[2];
+                break;
+            case 'ml': // 左中
+                ann.bbox[2] = Math.max(minSize, w + (x - imgPos.x));
+                ann.bbox[0] = x + w - ann.bbox[2];
+                break;
+        }
+
+        // 确保坐标不为负
+        ann.bbox[0] = Math.max(0, ann.bbox[0]);
+        ann.bbox[1] = Math.max(0, ann.bbox[1]);
+    }
+
+    /**
+     * 显示类别选择弹窗
+     */
+    function showClassSelectPopup(clientX, clientY) {
+        const popup = document.getElementById('classSelectPopup');
+        const container = document.getElementById('annotationCanvasContainer');
+        const rect = container.getBoundingClientRect();
+
+        popup.style.left = (clientX - rect.left) + 'px';
+        popup.style.top = (clientY - rect.top) + 'px';
+        popup.classList.add('show');
+    }
+
+    /**
+     * 为新画的框选择类别
+     */
+    function selectClassForBox(classId) {
+        const popup = document.getElementById('classSelectPopup');
+        popup.classList.remove('show');
+
+        const tb = annotationState.pendingBox;
+        annotationState.pendingBox = null;
+        if (!tb || tb.w < 5 || tb.h < 5) return;
+
+        const config = CLASS_CONFIG[classId];
+        const newAnnotation = {
+            id: generateUUID(),
+            class_id: classId,
+            class_name: config.name,
+            bbox: [tb.x, tb.y, tb.w, tb.h],
+            color: config.color
+        };
+
+        pushUndo();
+        annotationState.annotations.push(newAnnotation);
+        annotationState.selectedAnnotationId = newAnnotation.id;
+
+        renderAnnotationCanvas();
+        renderAnnotationList();
+        autoSaveIfNeeded();
+    }
+
+    // 点击其他区域关闭弹窗
+    document.addEventListener('click', (e) => {
+        const popup = document.getElementById('classSelectPopup');
+        if (!e.target.closest('.class-select-popup') && !e.target.closest('#annotationCanvas')) {
+            popup.classList.remove('show');
+            // 关闭弹窗时清除tempBox
+            annotationState.tempBox = null;
+            annotationState.drawStart = null;
+            renderAnnotationCanvas();
+        }
+    });
+
+    /**
+     * 当前类别切换
+     */
+    function onCurrentClassChange() {
+        // 更新当前画笔类别
+    }
+
+    /**
+     * 撤销操作
+     */
+    function pushUndo() {
+        annotationState.undoStack.push(JSON.parse(JSON.stringify(annotationState.annotations)));
+        // 限制撤销栈大小
+        if (annotationState.undoStack.length > 50) {
+            annotationState.undoStack.shift();
+        }
+    }
+
+    function undoAnnotation() {
+        if (annotationState.undoStack.length === 0) {
+            showToast('没有可撤销的操作', 'info');
+            return;
+        }
+        annotationState.annotations = annotationState.undoStack.pop();
+        annotationState.selectedAnnotationId = null;
+        renderAnnotationCanvas();
+        renderAnnotationList();
+        autoSaveIfNeeded();
+        showToast('已撤销', 'info');
+    }
+
+    /**
+     * 删除选中的标注
+     */
+    function deleteSelectedAnnotation() {
+        if (!annotationState.selectedAnnotationId) {
+            showToast('请先选择一个标注', 'info');
+            return;
+        }
+        pushUndo();
+        annotationState.annotations = annotationState.annotations.filter(
+            a => a.id !== annotationState.selectedAnnotationId
+        );
+        annotationState.selectedAnnotationId = null;
+        renderAnnotationCanvas();
+        renderAnnotationList();
+        autoSaveIfNeeded();
+        showToast('已删除标注', 'info');
+    }
+
+    /**
+     * 自动保存（如果开启）
+     */
+    async function autoSaveIfNeeded() {
+        if (document.getElementById('autoSaveCheckbox').checked && annotationState.currentImageId) {
+            await saveCurrentAnnotations(true);
+        }
+    }
+
+    /**
+     * 保存当前标注
+     */
+    async function saveCurrentAnnotations(silent = false) {
+        if (!annotationState.currentImageId) {
+            if (!silent) showToast('请先选择一张图片', 'info');
+            return;
+        }
+
+        try {
+            const img = annotationState.currentImageObj;
+            const imgW = img ? img.naturalWidth : 640;
+            const imgH = img ? img.naturalHeight : 480;
+
+            const yoloAnnotations = annotationState.annotations.map(ann => {
+                const [px, py, pw, ph] = ann.bbox;
+                const x_center = (px + pw / 2) / imgW;
+                const y_center = (py + ph / 2) / imgH;
+                const norm_w = pw / imgW;
+                const norm_h = ph / imgH;
+                return {
+                    id: ann.id,
+                    class_id: ann.class_id,
+                    class_name: ann.class_name,
+                    bbox: [x_center, y_center, norm_w, norm_h],
+                };
+            });
+
+            await saveAnnotations(annotationState.currentImageId, yoloAnnotations);
+            if (!silent) showToast('标注保存成功', 'success');
+            loadImageList();
+        } catch (error) {
+            if (!silent) showToast('保存失败: ' + error.message, 'error');
+        }
+    }
+
+    /**
+     * 保存标注到训练集
+     */
+    async function saveAnnotationToTraining() {
+        if (!annotationState.currentImageId) {
+            showToast('请先选择一张图片', 'info');
+            return;
+        }
+
+        if (annotationState.annotations.length === 0) {
+            showToast('没有标注数据可保存，请先标注', 'error');
+            return;
+        }
+
+        try {
+            // 先保存标注
+            await saveCurrentAnnotations(true);
+
+            const res = await request(`${API_BASE}/api/training/save-annotated-to-training/${annotationState.currentImageId}`, {
+                method: 'POST',
+            });
+
+            showToast(res.message || '已保存到训练集', 'success');
+        } catch (error) {
+            showToast('保存到训练集失败: ' + error.message, 'error');
+        }
+    }
+
+    /**
+     * 自动标注当前图片
+     */
+    async function autoAnnotateCurrent() {
+        if (!annotationState.currentImageId) {
+            showToast('请先选择一张图片', 'info');
+            return;
+        }
+
+        const loading = document.getElementById('annotationLoading');
+        loading.style.display = 'flex';
+
+        try {
+            const result = await detectByImageId(annotationState.currentImageId);
+            const detections = result.detections || result.results || result || [];
+
+            pushUndo();
+
+            // 将检测结果转为标注
+            const newAnnotations = detections.map(det => {
+                const classId = det.class_id !== undefined ? det.class_id : (det.category_id || 0);
+                const config = CLASS_CONFIG[classId] || CLASS_CONFIG[0];
+                return {
+                    id: generateUUID(),
+                    class_id: classId,
+                    class_name: config.name,
+                    bbox: det.bbox || det.box || [0, 0, 0, 0],
+                    color: config.color
+                };
+            });
+
+            annotationState.annotations = newAnnotations;
+            annotationState.selectedAnnotationId = null;
+            renderAnnotationCanvas();
+            renderAnnotationList();
+            loading.style.display = 'none';
+            showToast(`自动标注完成，共 ${newAnnotations.length} 个目标`, 'success');
+        } catch (error) {
+            loading.style.display = 'none';
+            showToast('自动标注失败: ' + error.message, 'error');
+        }
+    }
+
+    /**
+     * 全部自动标注
+     */
+    async function batchAutoAnnotate() {
+        if (annotationState.imageList.length === 0) {
+            showToast('暂无图片可标注', 'info');
+            return;
+        }
+
+        if (!confirm(`确定要对全部 ${annotationState.imageList.length} 张图片进行自动标注吗？`)) return;
+
+        const imageIds = annotationState.imageList.map(img => img.image_id);
+        showToast('正在批量自动标注...', 'info');
+
+        try {
+            await batchDetect(imageIds);
+            showToast('批量自动标注完成', 'success');
+            await loadImageList();
+            // 如果有当前选中的图片，刷新其标注
+            if (annotationState.currentImageId) {
+                await loadAnnotationsForImage(annotationState.currentImageId);
+            }
+        } catch (error) {
+            showToast('批量标注失败: ' + error.message, 'error');
+        }
+    }
+
+    /**
+     * 导出标注
+     */
+    async function exportAnnotations() {
+        if (annotationState.imageList.length === 0) {
+            showToast('暂无标注数据可导出', 'info');
+            return;
+        }
+
+        try {
+            const imageIds = annotationState.imageList.map(img => img.image_id);
+            const result = await exportAnnotations(imageIds);
+
+            // 如果返回的是文件，下载它
+            if (result instanceof Blob) {
+                downloadBlob(result, 'annotations_export.json');
+            } else if (typeof result === 'string' && result.startsWith('data:')) {
+                // base64 或 data URL
+                const link = document.createElement('a');
+                link.href = result;
+                link.download = 'annotations_export.json';
+                link.click();
+            } else {
+                // JSON 数据，直接下载
+                const blob = new Blob([JSON.stringify(result, null, 2)], { type: 'application/json' });
+                downloadBlob(blob, 'annotations_export.json');
+            }
+            showToast('标注导出成功', 'success');
+        } catch (error) {
+            showToast('导出失败: ' + error.message, 'error');
+        }
+    }
+
+    /**
+     * 导入标注
+     */
+    function importAnnotations() {
+        document.getElementById('importInput').click();
+    }
+
+    async function handleImportAnnotations(event) {
+        const file = event.target.files[0];
+        if (!file) return;
+
+        try {
+            const result = await importAnnotations(file);
+            showToast('标注导入成功', 'success');
+            await loadImageList();
+            if (annotationState.currentImageId) {
+                await loadAnnotationsForImage(annotationState.currentImageId);
+            }
+        } catch (error) {
+            showToast('导入失败: ' + error.message, 'error');
+        }
+        event.target.value = '';
+    }
+
+    /**
+     * 导出 VOC XML 格式标注
+     */
+    async function exportVOCAnnotations() {
+        if (annotationState.imageList.length === 0) {
+            showToast('暂无标注数据可导出', 'info');
+            return;
+        }
+
+        try {
+            const response = await fetch(`${API_BASE}/api/annotations/export-voc`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ image_ids: null }),
+            });
+
+            if (!response.ok) {
+                const err = await response.text();
+                throw new Error(err);
+            }
+
+            const blob = await response.blob();
+            downloadBlob(blob, 'voc_annotations.zip');
+            showToast('VOC 标注导出成功', 'success');
+        } catch (error) {
+            showToast('导出失败: ' + error.message, 'error');
+        }
+    }
+
+    /**
+     * 导入 VOC XML 格式标注
+     */
+    function importVOCAnnotations() {
+        document.getElementById('vocImportInput').click();
+    }
+
+    async function handleVOCImport(event) {
+        const file = event.target.files[0];
+        if (!file) return;
+
+        try {
+            const formData = new FormData();
+            formData.append('file', file);
+            const response = await fetch(`${API_BASE}/api/annotations/import-voc`, {
+                method: 'POST',
+                body: formData,
+            });
+            const result = await response.json();
+            if (!response.ok) throw new Error(result.detail || '导入失败');
+            showToast(`VOC 导入成功: ${result.success_count} 张，失败: ${result.fail_count} 张`, 'success');
+            await loadImageList();
+            if (annotationState.currentImageId) {
+                await loadAnnotationsForImage(annotationState.currentImageId);
+            }
+        } catch (error) {
+            showToast('VOC 导入失败: ' + error.message, 'error');
+        }
+        event.target.value = '';
+    }
+
+    /**
+     * 下载 Blob 文件
+     */
+    function downloadBlob(blob, filename) {
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = filename;
+        link.click();
+        URL.revokeObjectURL(url);
+    }
+
+    /**
+     * 渲染标注列表
+     */
+    function renderAnnotationList() {
+        const container = document.getElementById('annotationListContainer');
+        const tbody = document.getElementById('annotationListBody');
+
+        if (annotationState.annotations.length === 0) {
+            container.style.display = 'none';
+            return;
+        }
+
+        container.style.display = 'block';
+        tbody.innerHTML = annotationState.annotations.map((ann, i) => {
+            const config = CLASS_CONFIG[ann.class_id] || CLASS_CONFIG[0];
+            const isSelected = ann.id === annotationState.selectedAnnotationId;
+            const [x, y, w, h] = ann.bbox;
+            return `<tr class="${isSelected ? 'selected' : ''}"
+                        onclick="selectAnnotationById('${ann.id}')">
+                <td>${i + 1}</td>
+                <td><span class="class-badge" style="background:${config.color};">${config.label}</span></td>
+                <td>(${x.toFixed(0)}, ${y.toFixed(0)}, ${w.toFixed(0)}, ${h.toFixed(0)})</td>
+                <td>
+                    <button class="btn btn-danger btn-sm" onclick="event.stopPropagation();deleteAnnotationById('${ann.id}')">
+                        删除
+                    </button>
+                </td>
+            </tr>`;
+        }).join('');
+    }
+
+    /**
+     * 通过 ID 选中标注
+     */
+    function selectAnnotationById(id) {
+        annotationState.selectedAnnotationId = id;
+        renderAnnotationCanvas();
+        renderAnnotationList();
+    }
+
+    /**
+     * 通过 ID 删除标注
+     */
+    function deleteAnnotationById(id) {
+        pushUndo();
+        annotationState.annotations = annotationState.annotations.filter(a => a.id !== id);
+        if (annotationState.selectedAnnotationId === id) {
+            annotationState.selectedAnnotationId = null;
+        }
+        renderAnnotationCanvas();
+        renderAnnotationList();
+        autoSaveIfNeeded();
+    }
+
+    // ==================== 键盘快捷键 ====================
+    document.addEventListener('keydown', (e) => {
+        // Ctrl+Z 撤销
+        if (e.ctrlKey && e.key === 'z') {
+            e.preventDefault();
+            undoAnnotation();
+        }
+        // Delete 删除选中
+        if (e.key === 'Delete' || e.key === 'Backspace') {
+            if (annotationState.selectedAnnotationId && document.activeElement.tagName !== 'INPUT') {
+                e.preventDefault();
+                deleteSelectedAnnotation();
+            }
+        }
+        // Ctrl+S 保存
+        if (e.ctrlKey && e.key === 's') {
+            e.preventDefault();
+            saveCurrentAnnotations();
+        }
+    });
+
+    // ================================================================
+    //  Tab3: 摄像头识别功能
+    // ================================================================
+
+    // ==================== 训练流水线 ====================
+
+    let pipelinePollInterval = null;
+
+    function switchTab(tabName) {
+        document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
+        event.target.classList.add('active');
+        document.querySelectorAll('.tab-page').forEach(page => page.classList.remove('active'));
+        document.getElementById(`tab-${tabName}`).classList.add('active');
+        if (tabName === 'annotation') {
+            loadImageList();
+        }
+        if (tabName === 'training') {
+            loadPipelineInfo();
+            startPipelinePolling();
+        } else {
+            stopPipelinePolling();
+        }
+    }
+
+    async function startPipelineStep(stepName) {
+        const endpoints = {
+            'train_initial': '/api/training/train-initial',
+            'auto_label': '/api/training/auto-label',
+            'split_dataset': '/api/training/split-dataset',
+            'train_final': '/api/training/train-final',
+        };
+        const stepIds = {
+            'train_initial': 1,
+            'auto_label': 2,
+            'split_dataset': 3,
+            'train_final': 4,
+        };
+
+        const stepId = stepIds[stepName];
+        const btn = document.getElementById(`step${stepId}Btn`);
+        const badge = document.getElementById(`step${stepId}Badge`);
+        const msgEl = document.getElementById(`step${stepId}Message`);
+        const progress = document.getElementById(`step${stepId}Progress`);
+        const progressFill = document.getElementById(`step${stepId}ProgressFill`);
+        const progressText = document.getElementById(`step${stepId}ProgressText`);
+
+        btn.disabled = true;
+        badge.textContent = '运行中';
+        badge.className = 'step-badge step-running';
+        msgEl.textContent = '正在启动...';
+        progress.style.display = 'flex';
+        progressFill.style.width = '0%';
+        progressText.textContent = '0%';
+
+        try {
+            const res = await fetch(`${API_BASE}${endpoints[stepName]}`, { method: 'POST' });
+            if (!res.ok) {
+                const errData = await res.json();
+                throw new Error(errData.detail || '启动失败');
+            }
+            showToast('任务已启动，请等待完成', 'success');
+        } catch (err) {
+            badge.textContent = '失败';
+            badge.className = 'step-badge step-failed';
+            msgEl.textContent = '启动失败: ' + err.message;
+            btn.disabled = false;
+            showToast('启动失败: ' + err.message, 'error');
+        }
+    }
+
+    function startPipelinePolling() {
+        if (pipelinePollInterval) return;
+        pipelinePollInterval = setInterval(loadPipelineStatus, 3000);
+    }
+
+    function stopPipelinePolling() {
+        if (pipelinePollInterval) {
+            clearInterval(pipelinePollInterval);
+            pipelinePollInterval = null;
+        }
+    }
+
+    async function loadPipelineInfo() {
+        try {
+            const res = await fetch(`${API_BASE}/api/training/pipeline-info`);
+            const info = await res.json();
+            let html = `<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">`;
+            html += `<div><strong>类别数:</strong> ${info.num_classes}</div>`;
+            html += `<div><strong>类别:</strong> ${Object.values(info.classes).join(', ')}</div>`;
+            html += `<div><strong>配置:</strong> 训练集 ${Math.round(info.pipeline_config.train_ratio*100)}% / 验证集 ${Math.round(info.pipeline_config.val_ratio*100)}% / 测试集 ${Math.round((1-info.pipeline_config.train_ratio-info.pipeline_config.val_ratio)*100)}%</div>`;
+            html += `<div><strong>信度阈值:</strong> ${info.pipeline_config.auto_label_confidence}</div>`;
+            html += `</div>`;
+            html += `<hr style="margin:12px 0;">`;
+            html += `<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;text-align:center;">`;
+            html += `<div style="background:#f3f4f6;padding:12px;border-radius:8px;"><div style="font-size:24px;font-weight:700;">${info.data_overview.manual_annotated}</div><div style="color:#555;">手动标注</div></div>`;
+            html += `<div style="background:#f3f4f6;padding:12px;border-radius:8px;"><div style="font-size:24px;font-weight:700;">${info.data_overview.raw_unlabeled}</div><div style="color:#555;">待标注原始</div></div>`;
+            if (info.models.final_model_exists) {
+                html += `<div style="background:#d1fae5;padding:12px;border-radius:8px;"><div style="font-size:24px;font-weight:700;">&#10003;</div><div style="color:#059669;">最终模型就绪</div></div>`;
+            } else if (info.models.initial_model_exists) {
+                html += `<div style="background:#dbeafe;padding:12px;border-radius:8px;"><div style="font-size:24px;font-weight:700;">&#9679;</div><div style="color:#2563eb;">初版模型就绪</div></div>`;
+            } else {
+                html += `<div style="background:#fee2e2;padding:12px;border-radius:8px;"><div style="font-size:24px;font-weight:700;">-</div><div style="color:#dc2626;">无模型</div></div>`;
+            }
+            html += `</div>`;
+            document.getElementById('pipelineStats').innerHTML = html;
+        } catch (err) {
+            document.getElementById('pipelineStats').innerHTML = `<span style="color:#dc2626;">加载失败: ${err.message}</span>`;
+        }
+    }
+
+    async function loadPipelineStatus() {
+        try {
+            const res = await fetch(`${API_BASE}/api/training/status`);
+            const data = await res.json();
+
+            const stepKeys = ['train_initial', 'auto_label', 'split_dataset', 'train_final'];
+            const stepIds = [1, 2, 3, 4];
+
+            let anyRunning = false;
+            for (let i = 0; i < stepKeys.length; i++) {
+                const key = stepKeys[i];
+                const sid = stepIds[i];
+                const status = data.pipeline[key];
+                const badge = document.getElementById(`step${sid}Badge`);
+                const btn = document.getElementById(`step${sid}Btn`);
+                const msgEl = document.getElementById(`step${sid}Message`);
+                const progress = document.getElementById(`step${sid}Progress`);
+                const progressFill = document.getElementById(`step${sid}ProgressFill`);
+                const progressText = document.getElementById(`step${sid}ProgressText`);
+
+                if (status.state === 'running') {
+                    anyRunning = true;
+                    badge.textContent = '运行中';
+                    badge.className = 'step-badge step-running';
+                    progress.style.display = 'flex';
+                    progressFill.style.width = `${status.progress}%`;
+                    progressText.textContent = `${status.progress}%`;
+                    msgEl.textContent = status.message || '运行中...';
+                    btn.disabled = true;
+                } else if (status.state === 'completed') {
+                    badge.textContent = '已完成';
+                    badge.className = 'step-badge step-completed';
+                    progress.style.display = 'flex';
+                    progressFill.style.width = '100%';
+                    progressText.textContent = '100%';
+                    msgEl.textContent = status.message || '完成';
+                    btn.disabled = false;
+                } else if (status.state === 'failed') {
+                    badge.textContent = '失败';
+                    badge.className = 'step-badge step-failed';
+                    progress.style.display = 'flex';
+                    progressFill.style.width = '100%';
+                    progressFill.style.background = '#ef4444';
+                    progressText.textContent = '失败';
+                    msgEl.textContent = status.message || '失败';
+                    msgEl.style.color = '#dc2626';
+                    btn.disabled = false;
+                } else {
+                    badge.textContent = '待执行';
+                    badge.className = 'step-badge step-pending';
+                    progress.style.display = 'none';
+                    msgEl.textContent = '';
+                    btn.disabled = false;
+                }
+            }
+
+            if (!anyRunning) {
+                loadPipelineInfo();
+            }
+        } catch (err) {
+            // Ignore polling errors silently
+        }
+    }
+
+    async function uploadRawImages() {
+        const input = document.getElementById('rawImageInput');
+        const resultEl = document.getElementById('rawUploadResult');
+
+        if (!input.files || input.files.length === 0) {
+            resultEl.innerHTML = '<span style="color:#dc2626;">请选择图片</span>';
+            return;
+        }
+
+        const formData = new FormData();
+        for (const file of input.files) {
+            formData.append('files', file);
+        }
+
+        resultEl.innerHTML = '<span style="color:#555;">上传中...</span>';
+        try {
+            const res = await fetch(`${API_BASE}/api/training/upload-raw`, { method: 'POST', body: formData });
+            const data = await res.json();
+            resultEl.innerHTML = `<span style="color:#059669;">${data.message}</span>`;
+            input.value = '';
+            loadPipelineInfo();
+        } catch (err) {
+            resultEl.innerHTML = `<span style="color:#dc2626;">上传失败: ${err.message}</span>`;
+        }
+    }
+
+    /**
+     * 一键打开 LabelImg（通过后端启动）
+     */
+    async function openLabelImg() {
+        console.log('[LabelImg] openLabelImg called');
+        const statusEl = document.getElementById('labelImgStatus');
+        if (!statusEl) {
+            console.error('[LabelImg] labelImgStatus element not found');
+            alert('系统错误：找不到状态元素');
+            return;
+        }
+        statusEl.textContent = '正在启动 LabelImg...';
+        statusEl.style.color = '#6b7280';
+        try {
+            console.log('[LabelImg] Sending request to:', `${API_BASE}/api/training/open-labelimg`);
+            const data = await request(`${API_BASE}/api/training/open-labelimg`, { method: 'POST' });
+            console.log('[LabelImg] Response:', data);
+            if (data.success) {
+                statusEl.textContent = '✓ LabelImg 已启动，请在弹出的 LabelImg 窗口中进行标注';
+                statusEl.style.color = '#059669';
+                showToast('LabelImg 已启动，请在弹出的窗口中标注', 'success');
+            } else {
+                statusEl.textContent = '✗ ' + (data.message || '启动失败');
+                statusEl.style.color = '#dc2626';
+                showToast(data.message || 'LabelImg 启动失败', 'error');
+            }
+        } catch (err) {
+            console.error('[LabelImg] Error:', err);
+            statusEl.textContent = '✗ 启动失败: ' + err.message;
+            statusEl.style.color = '#dc2626';
+            showToast('LabelImg 启动失败: ' + err.message, 'error');
+        }
+    }
+
+    /**
+     * 同步 LabelImg 标注数据到系统
+     */
+    async function syncLabelImgAnnotations() {
+        const statusEl = document.getElementById('labelImgStatus');
+        statusEl.textContent = '正在同步 LabelImg 标注...';
+        statusEl.style.color = '#6b7280';
+        try {
+            const res = await fetch(`${API_BASE}/api/training/sync-labelimg`, { method: 'POST' });
+            const data = await res.json();
+            if (data.success) {
+                statusEl.textContent = `✓ 同步完成: ${data.synced_count} 张标注已导入`;
+                statusEl.style.color = '#059669';
+                showToast(`成功同步 ${data.synced_count} 张标注`, 'success');
+                // 刷新图片列表和标注
+                await loadImageList();
+                if (annotationState.currentImageId) {
+                    await loadAnnotationsForImage(annotationState.currentImageId);
+                }
+            } else {
+                statusEl.textContent = '✗ ' + (data.message || '同步失败');
+                statusEl.style.color = '#dc2626';
+                showToast('同步失败: ' + (data.message || '未知错误'), 'error');
+            }
+        } catch (err) {
+            statusEl.textContent = '✗ 同步失败: ' + err.message;
+            statusEl.style.color = '#dc2626';
+            showToast('同步失败: ' + err.message, 'error');
+        }
+    }
+
+    /**
+     * 上传图片到 LabelImg 目录
+     */
+    async function uploadToLabelImg() {
+        const input = document.createElement('input');
+        input.type = 'file';
+        input.accept = 'image/*';
+        input.multiple = true;
+        input.onchange = async (event) => {
+            const files = event.target.files;
+            if (!files || files.length === 0) return;
+
+            const statusEl = document.getElementById('labelImgStatus');
+            statusEl.textContent = `正在上传 ${files.length} 张图片到 LabelImg...`;
+            statusEl.style.color = '#6b7280';
+
+            const formData = new FormData();
+            for (let i = 0; i < files.length; i++) {
+                formData.append('files', files[i]);
+            }
+
+            try {
+                const res = await fetch(`${API_BASE}/api/training/upload-to-labelimg`, {
+                    method: 'POST',
+                    body: formData,
+                });
+                const data = await res.json();
+                if (data.success) {
+                    statusEl.textContent = `✓ 上传完成: ${data.uploaded_count} 张图片`;
+                    statusEl.style.color = '#059669';
+                    showToast(`成功上传 ${data.uploaded_count} 张图片到 LabelImg`, 'success');
+                } else {
+                    statusEl.textContent = '✗ ' + (data.message || '上传失败');
+                    statusEl.style.color = '#dc2626';
+                    showToast('上传失败: ' + (data.message || '未知错误'), 'error');
+                }
+            } catch (err) {
+                statusEl.textContent = '✗ 上传失败: ' + err.message;
+                statusEl.style.color = '#dc2626';
+                showToast('上传失败: ' + err.message, 'error');
+            }
+        };
+        input.click();
+    }
+
+    let cameraStream = null;         // 摄像头流
+    let cameraDetecting = false;     // 是否正在识别
+    let cameraDetectInterval = null; // 识别定时器
+
+    /**
+     * 开启/关闭摄像头
+     */
+    async function toggleCamera() {
+        const video = document.getElementById('cameraVideo');
+        const btn = document.getElementById('cameraToggleBtn');
+        const empty = document.getElementById('cameraEmpty');
+
+        if (cameraStream) {
+            // 关闭摄像头
+            cameraStream.getTracks().forEach(track => track.stop());
+            cameraStream = null;
+            video.srcObject = null;
+            btn.innerHTML = '&#128249; 开启摄像头';
+            document.getElementById('cameraDetectBtn').disabled = true;
+            document.getElementById('cameraCaptureBtn').disabled = true;
+            empty.style.display = 'flex';
+            stopCameraDetect();
+            showToast('摄像头已关闭', 'info');
+            return;
+        }
+
+        try {
+            cameraStream = await navigator.mediaDevices.getUserMedia({
+                video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 960 } }
+            });
+            video.srcObject = cameraStream;
+            btn.innerHTML = '&#128249; 关闭摄像头';
+            document.getElementById('cameraDetectBtn').disabled = false;
+            document.getElementById('cameraCaptureBtn').disabled = false;
+            empty.style.display = 'none';
+            showToast('摄像头已开启', 'success');
+        } catch (error) {
+            showToast('无法访问摄像头: ' + error.message, 'error');
+        }
+    }
+
+    /**
+     * 开始/停止摄像头识别
+     */
+    function toggleCameraDetect() {
+        if (cameraDetecting) {
+            stopCameraDetect();
+        } else {
+            startCameraDetect();
+        }
+    }
+
+    /**
+     * 开始摄像头识别
+     */
+    function startCameraDetect() {
+        cameraDetecting = true;
+        const btn = document.getElementById('cameraDetectBtn');
+        btn.innerHTML = '&#9632; 停止识别';
+        btn.classList.remove('btn-blue');
+        btn.classList.add('btn-danger');
+        document.getElementById('cameraStats').style.display = 'flex';
+
+        // 定时截取帧进行识别
+        cameraDetectInterval = setInterval(async () => {
+            if (!cameraDetecting) return;
+            await detectCameraFrame();
+        }, 2000); // 每2秒识别一次
+    }
+
+    /**
+     * 停止摄像头识别
+     */
+    function stopCameraDetect() {
+        cameraDetecting = false;
+        if (cameraDetectInterval) {
+            clearInterval(cameraDetectInterval);
+            cameraDetectInterval = null;
+        }
+        const btn = document.getElementById('cameraDetectBtn');
+        btn.innerHTML = '&#128270; 开始识别';
+        btn.classList.remove('btn-danger');
+        btn.classList.add('btn-blue');
+
+        // 清除 Canvas 上的检测结果
+        const canvas = document.getElementById('cameraCanvas');
+        const ctx = canvas.getContext('2d');
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+    }
+
+    /**
+     * 检测摄像头当前帧
+     */
+    async function detectCameraFrame() {
+        const video = document.getElementById('cameraVideo');
+        const canvas = document.getElementById('cameraCanvas');
+
+        if (!video.videoWidth) return;
+
+        // 设置 Canvas 尺寸匹配视频
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+
+        // 截取当前帧
+        const tempCanvas = document.createElement('canvas');
+        tempCanvas.width = video.videoWidth;
+        tempCanvas.height = video.videoHeight;
+        const tempCtx = tempCanvas.getContext('2d');
+        tempCtx.drawImage(video, 0, 0);
+
+        // 转为 Blob 并发送检测请求
+        tempCanvas.toBlob(async (blob) => {
+            if (!blob || !cameraDetecting) return;
+
+            try {
+                const file = new File([blob], 'camera_frame.jpg', { type: 'image/jpeg' });
+                const result = await detectImage(file);
+                const detections = result.detections || result.results || result || [];
+
+                // 在 Canvas 上绘制检测结果
+                const ctx = canvas.getContext('2d');
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+                const counts = { 0: 0, 1: 0, 2: 0 };
+
+                detections.forEach(det => {
+                    const bbox = det.bbox || det.box || [0, 0, 0, 0];
+                    const classId = det.class_id !== undefined ? det.class_id : (det.category_id || 0);
+                    const confidence = det.confidence || det.score || 0;
+                    const config = CLASS_CONFIG[classId] || CLASS_CONFIG[0];
+                    counts[classId] = (counts[classId] || 0) + 1;
+
+                    // 绘制边框
+                    ctx.strokeStyle = config.color;
+                    ctx.lineWidth = 3;
+                    ctx.strokeRect(bbox[0], bbox[1], bbox[2], bbox[3]);
+
+                    // 绘制标签
+                    const label = `${config.label} ${(confidence * 100).toFixed(0)}%`;
+                    ctx.font = 'bold 16px sans-serif';
+                    const textW = ctx.measureText(label).width + 10;
+                    ctx.fillStyle = config.color;
+                    ctx.fillRect(bbox[0], bbox[1] - 24, textW, 24);
+                    ctx.fillStyle = '#fff';
+                    ctx.fillText(label, bbox[0] + 5, bbox[1] - 7);
+                });
+
+                // 更新统计
+                document.getElementById('cameraStat0').textContent = counts[0] || 0;
+                document.getElementById('cameraStat1').textContent = counts[1] || 0;
+                document.getElementById('cameraStat2').textContent = counts[2] || 0;
+            } catch (error) {
+                console.error('摄像头识别错误:', error);
+            }
+        }, 'image/jpeg', 0.8);
+    }
+
+    /**
+     * 截图保存到标注系统
+     */
+    async function captureCameraFrame() {
+        const video = document.getElementById('cameraVideo');
+        if (!video.videoWidth) {
+            showToast('摄像头未开启', 'info');
+            return;
+        }
+
+        // 截取当前帧
+        const tempCanvas = document.createElement('canvas');
+        tempCanvas.width = video.videoWidth;
+        tempCanvas.height = video.videoHeight;
+        const tempCtx = tempCanvas.getContext('2d');
+        tempCtx.drawImage(video, 0, 0);
+
+        // 转为 Blob 并上传
+        tempCanvas.toBlob(async (blob) => {
+            if (!blob) return;
+
+            try {
+                const file = new File([blob], `camera_${Date.now()}.jpg`, { type: 'image/jpeg' });
+                await uploadImages([file]);
+                showToast('截图已保存到标注系统', 'success');
+                // 刷新图片列表
+                await loadImageList();
+            } catch (error) {
+                showToast('截图保存失败: ' + error.message, 'error');
+            }
+        }, 'image/jpeg', 0.95);
+    }
+
+    // ==================== 窗口大小变化处理 ====================
+    window.addEventListener('resize', () => {
+        // 重新初始化标注 Canvas
+        if (annotationState.currentImageObj && annotationState.currentImageId) {
+            initAnnotationCanvas();
+            renderAnnotationCanvas();
+        }
+    });
+
+    // ==================== 初始化 ====================
+    document.addEventListener('DOMContentLoaded', () => {
+        // 初始化识别 Canvas
+        const detectCanvas = document.getElementById('detectCanvas');
+        const detectCtx = detectCanvas.getContext('2d');
+        detectCtx.fillStyle = '#f3f4f6';
+        detectCtx.fillRect(0, 0, detectCanvas.width, detectCanvas.height);
+
+        // 检查模型状态
+        checkModelStatus();
+        loadAIProviders();
+    });
+    </script>
+
+    <!-- ===== AI 配置弹窗 ===== -->
+    <div class="modal-overlay" id="aiConfigModal">
+        <div class="modal-box">
+            <h3>&#9881; 配置 AI 云端检测</h3>
+            <div class="form-group">
+                <label>AI 提供商</label>
+                <select id="aiConfigProvider">
+                    <option value="qwen">通义千问 (Qwen-VL) — 阿里云，国内直连，支持图片识别</option>
+                    <option value="zhipu">智谱 (GLM-4V) — 国内直连，支持图片识别</option>
+                    <option value="deepseek">DeepSeek (deepseek-chat) — 不支持图片</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label>API Key</label>
+                <input type="password" id="aiConfigApiKey" placeholder="输入你的 API Key">
+            </div>
+            <div class="form-group">
+                <label>API Base URL <small style="color:#9ca3af;">（可选，默认自动填充）</small></label>
+                <input type="text" id="aiConfigBaseUrl" placeholder="https://api.example.com/v1">
+            </div>
+            <div class="form-group">
+                <label>模型名称 <small style="color:#9ca3af;">（可选）</small></label>
+                <input type="text" id="aiConfigModel" placeholder="qwen-vl-max / glm-4v / deepseek-chat">
+            </div>
+            <div class="modal-actions">
+                <button type="button" class="btn btn-secondary" onclick="testAIConnection()">
+                    &#128268; 测试连接
+                </button>
+                <button type="button" class="btn" style="background:#9ca3af;color:#fff;" onclick="closeAIConfig()">
+                    取消
+                </button>
+                <button type="button" class="btn btn-primary" onclick="saveAIConfig()">
+                    &#128190; 保存配置
+                </button>
+            </div>
+        </div>
+    </div>
+
+</body>
+</html>
