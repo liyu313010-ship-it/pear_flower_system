@@ -669,6 +669,87 @@ body {
     opacity: 0.85;
 }
 
+/* ---- 可见跳转输入框 ---- */
+.viewer-jump-box {
+    display: flex;
+    gap: 4px;
+    align-items: center;
+}
+
+.viewer-jump-input {
+    width: 60px;
+    padding: 4px 6px;
+    border: 1px solid var(--color-border);
+    border-radius: 6px;
+    font-size: 12px;
+    text-align: center;
+    background: var(--color-bg-card);
+    color: var(--color-text);
+}
+
+.viewer-jump-btn {
+    padding: 4px 10px;
+    border: none;
+    border-radius: 6px;
+    background: var(--color-primary);
+    color: #fff;
+    cursor: pointer;
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.viewer-jump-btn:hover {
+    opacity: 0.85;
+}
+
+/* ---- 筛选菜单 ---- */
+.viewer-progress {
+    cursor: pointer;
+    user-select: none;
+    position: relative;
+}
+
+.viewer-progress:hover {
+    color: var(--color-primary);
+}
+
+.filter-menu {
+    position: absolute;
+    bottom: 100%;
+    right: 0;
+    background: var(--color-bg-card);
+    border: 1px solid var(--color-border);
+    border-radius: 8px;
+    box-shadow: 0 4px 16px rgba(0,0,0,0.12);
+    z-index: 20;
+    min-width: 140px;
+    overflow: hidden;
+}
+
+.filter-option {
+    padding: 8px 14px;
+    font-size: 13px;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background 0.1s;
+}
+
+.filter-option:hover {
+    background: var(--color-border-light);
+}
+
+.filter-option + .filter-option {
+    border-top: 1px solid var(--color-border-light);
+}
+
+/* ---- 响应式小屏隐藏跳转框 ---- */
+@media (max-width: 900px) {
+    .viewer-jump-box {
+        display: none;
+    }
+}
+
 /* ============================================
    画布容器 - 检测/标注页面
    ============================================ */

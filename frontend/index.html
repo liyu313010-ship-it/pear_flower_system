@@ -601,11 +601,20 @@
                             </div>
                             <div class="viewer-footer">
                                 <span class="viewer-counter" id="viewerCounter" title="点击跳转到指定图片" onclick="toggleJumpMenu(event)">第 0/0 张 ▾</span>
+                                <div class="viewer-jump-box">
+                                    <input type="number" class="viewer-jump-input" id="viewerJumpInput" min="1" placeholder="序号" onkeydown="if(event.key==='Enter')viewerJumpTo()">
+                                    <button type="button" class="viewer-jump-btn" onclick="viewerJumpTo()">跳转</button>
+                                </div>
                                 <div class="jump-menu" id="jumpMenu" style="display:none;">
                                     <input type="number" class="jump-input" id="jumpInput" min="1" placeholder="输入序号" onkeydown="if(event.key==='Enter')jumpToImage()">
                                     <button type="button" class="jump-btn" onclick="jumpToImage()">跳转</button>
                                 </div>
-                                <span class="viewer-progress" id="viewerProgress"></span>
+                                <span class="viewer-progress" id="viewerProgress" onclick="toggleFilterMenu(event)" title="筛选标注状态"></span>
+                                <div class="filter-menu" id="filterMenu" style="display:none;">
+                                    <div class="filter-option" onclick="applyFilter('all')">📋 全部图片</div>
+                                    <div class="filter-option" onclick="applyFilter('unannotated')">⭕ 仅未标注</div>
+                                    <div class="filter-option" onclick="applyFilter('annotated')">✅ 仅已标注</div>
+                                </div>
                             </div>
                         </div>
 
@@ -1687,6 +1696,9 @@
         annotations: [],             // 当前图片的标注列表
         selectedAnnotationId: null,  // 选中的标注ID
         undoStack: [],               // 撤销栈
+        // 筛选
+        filterMode: 'all',           // all | unannotated | annotated
+        filteredIndices: null,       // 筛选后的索引列表（null=全部）
         // Canvas 交互状态
         interactionMode: 'idle',     // idle | drawing | moving | resizing
         drawStart: null,             // 画框起始点
@@ -1778,14 +1790,22 @@
             img => img.annotation_count > 0 || img.annotated
         ).length;
 
-        // 确保 currentIndex 在范围内
-        if (!annotationState.currentImageIndex || 
-            annotationState.currentImageIndex >= annotationState.imageList.length) {
-            annotationState.currentImageIndex = 0;
-        }
+        // 筛选模式
+        const filterMode = annotationState.filterMode || 'all';
+        const filteredTotal = getFilteredTotal();
+        // currentImageIndex 存的是全量列表中的索引，转换为显示序号
+        const realIdx = annotationState.currentImageIndex || 0;
+        const displayIdx = annotationState.filteredIndices
+            ? annotationState.filteredIndices.indexOf(realIdx)
+            : realIdx;
+        const effectiveIdx = displayIdx >= 0 ? displayIdx : 0;
 
-        const idx = annotationState.currentImageIndex;
-        const cur = annotationState.imageList[idx];
+        const cur = annotationState.imageList[realIdx];
+        if (!cur) {
+            annotationState.currentImageIndex = 0;
+            renderImageViewer();
+            return;
+        }
         const thumbUrl = getImageUrl(cur.image_id);
 
         // 显示图片
@@ -1806,13 +1826,20 @@
             badge.className = 'viewer-badge';
         }
 
-        // 导航按钮
-        prevBtn.disabled = idx <= 0;
-        nextBtn.disabled = idx >= annotationState.imageList.length - 1;
+        // 导航按钮（在筛选列表中判断）
+        const maxIdx = filteredTotal - 1;
+        prevBtn.disabled = effectiveIdx <= 0;
+        nextBtn.disabled = effectiveIdx >= maxIdx;
 
-        // 计数器
-        counter.textContent = `第 ${idx + 1}/${annotationState.imageList.length} 张 ▾`;
-        progress.textContent = `✅ ${annotatedCount} 已标注`;
+        // 计数器 + 筛选标签
+        counter.textContent = `第 ${effectiveIdx + 1}/${filteredTotal} 张 ▾`;
+        const filterLabel = filterMode === 'unannotated' ? ' · 未标注' :
+                            filterMode === 'annotated' ? ' · 已标注' : '';
+        progress.textContent = `✅ ${annotatedCount} 已标注${filterLabel} ▾`;
+
+        // 更新跳转输入框的最大值
+        const jumpInput = document.getElementById('viewerJumpInput');
+        if (jumpInput) jumpInput.max = annotationState.imageList.length;
 
         checkDedupBtn();
 
@@ -1826,8 +1853,20 @@
      * 导航到上一张/下一张
      */
     function navigateImage(dir) {
-        const newIdx = (annotationState.currentImageIndex || 0) + dir;
-        if (newIdx < 0 || newIdx >= annotationState.imageList.length) return;
+        const realIdx = annotationState.currentImageIndex || 0;
+        let newIdx;
+        if (annotationState.filteredIndices) {
+            const pos = annotationState.filteredIndices.indexOf(realIdx);
+            if (pos < 0) { newIdx = annotationState.filteredIndices[0]; }
+            else {
+                const newPos = pos + dir;
+                if (newPos < 0 || newPos >= annotationState.filteredIndices.length) return;
+                newIdx = annotationState.filteredIndices[newPos];
+            }
+        } else {
+            newIdx = realIdx + dir;
+            if (newIdx < 0 || newIdx >= annotationState.imageList.length) return;
+        }
 
         // 如果当前有未保存的标注，先自动保存
         if (annotationState.annotations.length > 0) {
@@ -1898,8 +1937,9 @@
         const input = document.getElementById('jumpInput');
         const total = annotationState.imageList.length;
         if (!total) return;
-        menu.style.display = menu.style.display === 'none' ? 'flex' : 'none';
-        if (menu.style.display === 'flex') {
+        const isOpen = menu.style.display !== 'none';
+        menu.style.display = isOpen ? 'none' : 'flex';
+        if (!isOpen) {
             input.max = total;
             input.placeholder = `1-${total}`;
             input.focus();
@@ -1909,22 +1949,96 @@
     function jumpToImage() {
         const input = document.getElementById('jumpInput');
         const num = parseInt(input.value);
-        const total = annotationState.imageList.length;
-        if (isNaN(num) || num < 1 || num > total) {
-            showToast(`请输入 1-${total} 之间的数字`, 'info');
-            return;
-        }
+        const idx = getRealIndex(num);
+        if (idx < 0) return;
         document.getElementById('jumpMenu').style.display = 'none';
-        annotationState.currentImageIndex = num - 1;
+        annotationState.currentImageIndex = idx;
         renderImageViewer();
     }
 
-    // 点击其他地方关闭跳转菜单
+    function viewerJumpTo() {
+        const input = document.getElementById('viewerJumpInput');
+        const num = parseInt(input.value);
+        const idx = getRealIndex(num);
+        if (idx < 0) return;
+        annotationState.currentImageIndex = idx;
+        renderImageViewer();
+        input.value = '';
+    }
+
+    function getRealIndex(num) {
+        const total = annotationState.imageList.length;
+        if (isNaN(num) || num < 1 || num > total) {
+            showToast(`请输入 1-${total} 之间的数字`, 'info');
+            return -1;
+        }
+        return num - 1;
+    }
+
+    function toggleFilterMenu(e) {
+        e.stopPropagation();
+        const menu = document.getElementById('filterMenu');
+        if (!annotationState.imageList.length) return;
+        menu.style.display = menu.style.display === 'none' ? 'block' : 'none';
+    }
+
+    function applyFilter(mode) {
+        annotationState.filterMode = mode;
+        document.getElementById('filterMenu').style.display = 'none';
+
+        // Build filtered list
+        if (mode === 'all') {
+            annotationState.filteredIndices = null;
+        } else if (mode === 'unannotated') {
+            annotationState.filteredIndices = [];
+            annotationState.imageList.forEach((img, i) => {
+                if (!(img.annotation_count > 0 || img.annotated)) {
+                    annotationState.filteredIndices.push(i);
+                }
+            });
+        } else if (mode === 'annotated') {
+            annotationState.filteredIndices = [];
+            annotationState.imageList.forEach((img, i) => {
+                if (img.annotation_count > 0 || img.annotated) {
+                    annotationState.filteredIndices.push(i);
+                }
+            });
+        }
+
+        if (annotationState.filteredIndices && annotationState.filteredIndices.length === 0) {
+            showToast(mode === 'unannotated' ? '所有图片都已标注' : '还没有已标注的图片', 'info');
+            annotationState.filteredIndices = null;
+            annotationState.filterMode = 'all';
+        }
+
+        annotationState.currentImageIndex = 0;
+        renderImageViewer();
+    }
+
+    function getFilteredTotal() {
+        return annotationState.filteredIndices
+            ? annotationState.filteredIndices.length
+            : annotationState.imageList.length;
+    }
+
+    function getFilteredIndex(displayIdx) {
+        if (annotationState.filteredIndices) {
+            return annotationState.filteredIndices[displayIdx] ?? 0;
+        }
+        return displayIdx;
+    }
+
+    // 点击其他地方关闭菜单
     document.addEventListener('click', function (e) {
-        const menu = document.getElementById('jumpMenu');
-        const counter = document.getElementById('viewerCounter');
-        if (menu && menu.style.display !== 'none' && !menu.contains(e.target) && e.target !== counter) {
-            menu.style.display = 'none';
+        const jumpMenu = document.getElementById('jumpMenu');
+        const jumpCounter = document.getElementById('viewerCounter');
+        if (jumpMenu && jumpMenu.style.display !== 'none' && !jumpMenu.contains(e.target) && e.target !== jumpCounter) {
+            jumpMenu.style.display = 'none';
+        }
+        const filterMenu = document.getElementById('filterMenu');
+        const progress = document.getElementById('viewerProgress');
+        if (filterMenu && filterMenu.style.display !== 'none' && !filterMenu.contains(e.target) && e.target !== progress) {
+            filterMenu.style.display = 'none';
         }
     });
 
