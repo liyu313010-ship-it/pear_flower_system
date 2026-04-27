@@ -661,6 +661,7 @@
                     <!-- Canvas 标注编辑区 -->
                     <div class="annotation-canvas-container" id="annotationCanvasContainer">
                         <canvas id="annotationCanvas"></canvas>
+                        <div class="zoom-badge" id="zoomBadge" style="display:none;">100%</div>
                         <div class="loading-overlay" id="annotationLoading">
                             <div class="spinner"></div>
                             <div class="loading-text">正在加载...</div>
@@ -1688,8 +1689,18 @@
         resizeHandle: null,          // 调整手柄索引
         // Canvas 缩放信息
         canvasScale: 1,
+        canvasBaseScale: 1,
+        canvasZoom: 1,
+        canvasPanX: 0,
+        canvasPanY: 0,
         canvasOffsetX: 0,
-        canvasOffsetY: 0
+        canvasOffsetY: 0,
+        // 平移拖拽
+        isPanning: false,
+        panStartX: 0,
+        panStartY: 0,
+        panOrigX: 0,
+        panOrigY: 0,
     };
 
     const HANDLE_SIZE = 8;  // 调整手柄大小
@@ -1701,9 +1712,19 @@
 
     async function loadImageList() {
         try {
-            const result = await getImageList(1, 9999);  // 一次性加载所有图片
-            annotationState.imageList = result.images || result.items || result || [];
-            totalImageCount = annotationState.imageList.length;
+            // 后端限制 page_size ≤ 100，大图片集需要分页加载
+            let allImages = [];
+            let page = 1;
+            while (true) {
+                const result = await getImageList(page, 100);
+                const items = result.images || result.items || result || [];
+                allImages = allImages.concat(items);
+                const total = result.total || 0;
+                if (allImages.length >= total || items.length < 100) break;
+                page++;
+            }
+            annotationState.imageList = allImages;
+            totalImageCount = allImages.length;
             renderImageViewer();
         } catch (error) {
             console.error('加载图片列表失败:', error);
@@ -1967,20 +1988,64 @@
 
         if (!img) return;
 
-        // 计算缩放比例使图片适应容器
+        // 计算基础缩放比例
         const containerW = container.clientWidth - 20;
         const containerH = container.clientHeight - 20;
-        const scale = Math.min(containerW / img.width, containerH / img.height, 1);
+        const baseScale = Math.min(containerW / img.width, containerH / img.height, 1);
 
-        canvas.width = img.width * scale;
-        canvas.height = img.height * scale;
+        canvas.width = img.width * baseScale;
+        canvas.height = img.height * baseScale;
 
-        annotationState.canvasScale = scale;
-        annotationState.canvasOffsetX = 0;
-        annotationState.canvasOffsetY = 0;
+        annotationState.canvasBaseScale = baseScale;
+        annotationState.canvasZoom = 1;
+        annotationState.canvasScale = baseScale;
+        annotationState.canvasPanX = 0;
+        annotationState.canvasPanY = 0;
 
         document.getElementById('annotationEmpty').style.display = 'none';
         document.getElementById('annotationListContainer').style.display = 'block';
+        updateZoomBadge();
+    }
+
+    /**
+     * 更新缩放指示器
+     */
+    function updateZoomBadge() {
+        const badge = document.getElementById('zoomBadge');
+        if (badge) {
+            const pct = Math.round(annotationState.canvasZoom * 100);
+            badge.textContent = pct + '%';
+            badge.style.display = pct === 100 ? 'none' : '';
+        }
+    }
+
+    /**
+     * 缩放 Canvas
+     */
+    function applyCanvasZoom(newZoom, cx, cy) {
+        const oldZoom = annotationState.canvasZoom;
+        if (newZoom === oldZoom) return;
+
+        const canvas = document.getElementById('annotationCanvas');
+        const img = annotationState.currentImageObj;
+        if (!img || !canvas) return;
+
+        const newW = img.width * annotationState.canvasBaseScale * newZoom;
+        const newH = img.height * annotationState.canvasBaseScale * newZoom;
+
+        // Keep the point under (cx, cy) stable
+        const ratio = newZoom / oldZoom;
+        annotationState.canvasPanX = cx - ratio * (cx - annotationState.canvasPanX);
+        annotationState.canvasPanY = cy - ratio * (cy - annotationState.canvasPanY);
+
+        annotationState.canvasZoom = newZoom;
+        annotationState.canvasScale = annotationState.canvasBaseScale * newZoom;
+
+        canvas.width = newW;
+        canvas.height = newH;
+
+        renderAnnotationCanvas();
+        updateZoomBadge();
     }
 
     /**
@@ -1993,10 +2058,16 @@
         if (!img) return;
 
         const scale = annotationState.canvasScale;
+        const px = annotationState.canvasPanX || 0;
+        const py = annotationState.canvasPanY || 0;
 
-        // 清除并绘制图片
         ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        // Apply pan offset via transform
+        ctx.save();
+        ctx.translate(-px, -py);
         ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        ctx.restore();
 
         // 绘制所有标注框
         annotationState.annotations.forEach(ann => {
@@ -2012,7 +2083,7 @@
             ctx.strokeStyle = config.color;
             ctx.lineWidth = 2;
             ctx.setLineDash([5, 5]);
-            ctx.strokeRect(tb.x * scale, tb.y * scale, tb.w * scale, tb.h * scale);
+            ctx.strokeRect(tb.x * scale - px, tb.y * scale - py, tb.w * scale, tb.h * scale);
             ctx.setLineDash([]);
         }
     }
@@ -2023,16 +2094,23 @@
     function drawAnnotationBox(ctx, ann, scale, isSelected) {
         const config = CLASS_CONFIG[ann.class_id] || CLASS_CONFIG[0];
         const [x, y, w, h] = ann.bbox;
+        const px = annotationState.canvasPanX || 0;
+        const py = annotationState.canvasPanY || 0;
+
+        const bx = x * scale - px;
+        const by = y * scale - py;
+        const bw = w * scale;
+        const bh = h * scale;
 
         // 绘制边框
         ctx.strokeStyle = config.color;
         ctx.lineWidth = isSelected ? 3 : 2;
-        ctx.strokeRect(x * scale, y * scale, w * scale, h * scale);
+        ctx.strokeRect(bx, by, bw, bh);
 
         // 选中时绘制半透明填充
         if (isSelected) {
             ctx.fillStyle = config.color + '20';
-            ctx.fillRect(x * scale, y * scale, w * scale, h * scale);
+            ctx.fillRect(bx, by, bw, bh);
         }
 
         // 绘制标签
@@ -2041,9 +2119,9 @@
         const textW = ctx.measureText(label).width + 8;
         const labelH = 18;
         ctx.fillStyle = config.color;
-        ctx.fillRect(x * scale, y * scale - labelH, textW, labelH);
+        ctx.fillRect(bx, by - labelH, textW, labelH);
         ctx.fillStyle = '#fff';
-        ctx.fillText(label, x * scale + 4, y * scale - 5);
+        ctx.fillText(label, bx + 4, by - 5);
 
         // 选中时绘制8个调整手柄
         if (isSelected) {
@@ -2074,17 +2152,19 @@
      */
     function getHandlePositions(bbox, scale) {
         const [x, y, w, h] = bbox;
+        const px = annotationState.canvasPanX || 0;
+        const py = annotationState.canvasPanY || 0;
         const cx = x + w / 2;
         const cy = y + h / 2;
         return [
-            { x: x * scale, y: y * scale, cursor: 'nw-resize', type: 'tl' },           // 左上
-            { x: cx * scale, y: y * scale, cursor: 'n-resize', type: 'tc' },          // 上中
-            { x: (x + w) * scale, y: y * scale, cursor: 'ne-resize', type: 'tr' },    // 右上
-            { x: (x + w) * scale, y: cy * scale, cursor: 'e-resize', type: 'mr' },    // 右中
-            { x: (x + w) * scale, y: (y + h) * scale, cursor: 'se-resize', type: 'br' }, // 右下
-            { x: cx * scale, y: (y + h) * scale, cursor: 's-resize', type: 'bc' },    // 下中
-            { x: x * scale, y: (y + h) * scale, cursor: 'sw-resize', type: 'bl' },    // 左下
-            { x: x * scale, y: cy * scale, cursor: 'w-resize', type: 'ml' }           // 左中
+            { x: x * scale - px, y: y * scale - py, cursor: 'nw-resize', type: 'tl' },
+            { x: cx * scale - px, y: y * scale - py, cursor: 'n-resize', type: 'tc' },
+            { x: (x + w) * scale - px, y: y * scale - py, cursor: 'ne-resize', type: 'tr' },
+            { x: (x + w) * scale - px, y: cy * scale - py, cursor: 'e-resize', type: 'mr' },
+            { x: (x + w) * scale - px, y: (y + h) * scale - py, cursor: 'se-resize', type: 'br' },
+            { x: cx * scale - px, y: (y + h) * scale - py, cursor: 's-resize', type: 'bc' },
+            { x: x * scale - px, y: (y + h) * scale - py, cursor: 'sw-resize', type: 'bl' },
+            { x: x * scale - px, y: cy * scale - py, cursor: 'w-resize', type: 'ml' }
         ];
     }
 
@@ -2097,9 +2177,11 @@
      */
     function canvasToImage(canvasX, canvasY) {
         const scale = annotationState.canvasScale;
+        const px = annotationState.canvasPanX || 0;
+        const py = annotationState.canvasPanY || 0;
         return {
-            x: canvasX / scale,
-            y: canvasY / scale
+            x: (canvasX + px) / scale,
+            y: (canvasY + py) / scale
         };
     }
 
@@ -2161,6 +2243,18 @@
         if (e.button === 2) return; // 右键另外处理
         if (!annotationState.currentImageObj) return;
 
+        // Ctrl+左键 或 中键 → 平移画布
+        if (e.ctrlKey || e.button === 1) {
+            e.preventDefault();
+            annotationState.isPanning = true;
+            annotationState.panStartX = e.clientX;
+            annotationState.panStartY = e.clientY;
+            annotationState.panOrigX = annotationState.canvasPanX || 0;
+            annotationState.panOrigY = annotationState.canvasPanY || 0;
+            annoCanvas.style.cursor = 'grabbing';
+            return;
+        }
+
         const pos = getCanvasMousePos(e);
         const scale = annotationState.canvasScale;
 
@@ -2205,6 +2299,17 @@
      */
     annoCanvas.addEventListener('mousemove', (e) => {
         if (!annotationState.currentImageObj) return;
+
+        // 平移模式
+        if (annotationState.isPanning) {
+            const dx = e.clientX - annotationState.panStartX;
+            const dy = e.clientY - annotationState.panStartY;
+            annotationState.canvasPanX = annotationState.panOrigX - dx;
+            annotationState.canvasPanY = annotationState.panOrigY - dy;
+            renderAnnotationCanvas();
+            return;
+        }
+
         const pos = getCanvasMousePos(e);
         const scale = annotationState.canvasScale;
         const imgPos = canvasToImage(pos.x, pos.y);
@@ -2260,6 +2365,11 @@
      * 鼠标松开事件
      */
     annoCanvas.addEventListener('mouseup', (e) => {
+        if (annotationState.isPanning) {
+            annotationState.isPanning = false;
+            annoCanvas.style.cursor = 'crosshair';
+            return;
+        }
         if (!annotationState.currentImageObj) return;
 
         // 画框完成
@@ -2318,6 +2428,20 @@
             showToast('已删除标注', 'info');
         }
     });
+
+    /**
+     * 滚轮缩放 Canvas
+     */
+    annoCanvas.addEventListener('wheel', (e) => {
+        if (!annotationState.currentImageObj) return;
+        e.preventDefault();
+        const rect = annoCanvas.getBoundingClientRect();
+        const cx = e.clientX - rect.left;
+        const cy = e.clientY - rect.top;
+        const delta = e.deltaY > 0 ? -0.15 : 0.15;
+        const newZoom = Math.max(0.3, Math.min(5, annotationState.canvasZoom + delta));
+        applyCanvasZoom(newZoom, cx, cy);
+    }, { passive: false });
 
     /**
      * 调整标注框大小

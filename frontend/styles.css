@@ -640,6 +640,34 @@ body {
     display: block;
 }
 
+/* 标注画布容器支持 overflow */
+.annotation-canvas-container {
+    position: relative;
+    overflow: hidden;
+    border-radius: var(--radius-lg);
+    background: #1e1e1e;
+}
+
+.annotation-canvas-container canvas {
+    display: block;
+    cursor: crosshair;
+}
+
+/* 缩放指示器 */
+.zoom-badge {
+    position: absolute;
+    bottom: 8px;
+    right: 8px;
+    padding: 3px 8px;
+    border-radius: 6px;
+    font-size: 12px;
+    font-weight: 700;
+    color: #fff;
+    background: rgba(0,0,0,0.55);
+    pointer-events: none;
+    z-index: 10;
+}
+
 .canvas-placeholder {
     text-align: center;
     color: var(--color-text-tertiary);
