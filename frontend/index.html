@@ -2706,6 +2706,7 @@
             loadImageList();
         }
         if (tabName === 'training') {
+            loadPipelineStatus();
             loadPipelineInfo();
             startPipelinePolling();
         } else {
@@ -2750,6 +2751,9 @@
                 throw new Error(errData.detail || '启动失败');
             }
             showToast('任务已启动，请等待完成', 'success');
+            // 立即刷新状态，不用等轮询
+            await loadPipelineStatus();
+            await loadPipelineInfo();
         } catch (err) {
             badge.textContent = '失败';
             badge.className = 'step-badge step-failed';
