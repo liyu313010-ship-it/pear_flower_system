@@ -2812,7 +2812,7 @@
             const res = await fetch(`${API_BASE}/api/training/status`);
             const data = await res.json();
 
-            const stepKeys = ['train_initial', 'auto_label', 'split_dataset', 'train_final'];
+            const stepKeys = ['initial_train', 'auto_label', 'split_dataset', 'final_train'];
             const stepIds = [1, 2, 3, 4];
 
             let anyRunning = false;
