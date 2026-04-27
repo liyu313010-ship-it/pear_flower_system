@@ -2793,14 +2793,21 @@
                 throw new Error(errData.detail || '保存失败');
             }
             const data = await res.json();
-            showToast(data.message || '已保存到训练集', 'success');
+            const isUpdate = data.action === 'updated';
+            showToast(isUpdate ? '已更新训练集标注' : '已保存到训练集', 'success');
             // 更新训练集数量显示
             const badge = document.getElementById('trainingCountBadge');
             if (badge && data.training_image_count !== undefined) {
                 badge.style.display = '';
                 badge.textContent = `训练集: ${data.training_image_count} 张`;
             }
-            loadImageList(); // 刷新标注列表
+            // 标记当前图片为已保存
+            const curImg = annotationState.imageList[annotationState.currentImageIndex];
+            if (curImg) {
+                curImg.annotated = true;
+                curImg.annotation_count = annotationState.annotations.length;
+            }
+            renderImageViewer(); // 刷新预览器（更新标记）
         } catch (error) {
             showToast('保存到训练集失败: ' + error.message, 'error');
         }

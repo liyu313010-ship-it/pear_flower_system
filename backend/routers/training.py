@@ -560,6 +560,10 @@ async def save_to_training(req: SaveToTrainingRequest):
 
         lines.append(f"{class_id} {x_center:.6f} {y_center:.6f} {norm_w:.6f} {norm_h:.6f}")
 
+    # 检查是否已存在（覆盖/新增）
+    label_exists = label_path.exists()
+    action = "updated" if label_exists else "created"
+
     with open(label_path, "w", encoding="utf-8") as f:
         f.write("\n".join(lines))
 
@@ -571,7 +575,8 @@ async def save_to_training(req: SaveToTrainingRequest):
 
     return {
         "success": True,
-        "message": f"已保存到训练集: {filename} ({len(lines)} 个标注)",
+        "message": f"已{'更新' if action == 'updated' else '保存'}到训练集: {filename} ({len(lines)} 个标注)",
+        "action": action,
         "image_path": str(dest_image),
         "label_path": str(label_path),
         "annotation_count": len(lines),
