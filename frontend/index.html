@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>梨花授粉状态智能识别与标注系统</title>
+    <link rel="stylesheet" href="styles.css">
     <style>
         /* ========== 全局样式重置 ========== */
         * {
@@ -1007,18 +1008,18 @@
                 </button>
             </div>
             <!-- AI 配置行（默认隐藏） -->
-            <div class="ai-config-row" id="aiConfigRow" style="display:none;">
+            <div class="ai-config-row" id="aiConfigRow">
                 <label>提供商:</label>
-                <select id="aiProviderSelect" onchange="onAIProviderChange()">
+                <select id="aiProviderSelect" onchange="onAIProviderChange()" title="选择 AI 服务提供商">
                     <option value="">-- 选择提供商 --</option>
                 </select>
                 <span id="aiStatusIndicator">
                     <span class="ai-status-dot disconnected"></span>
                     <span class="ai-status-text disconnected">未配置</span>
                 </span>
-                <button type="button" class="btn btn-sm" onclick="configureAI()" style="margin-left:4px;">
-                    &#9881; 配置 AI
-                </button>
+                <button type="button" class="btn btn-sm" onclick="configureAI()">
+                            &#9881; 配置 AI
+                        </button>
             </div>
             <div class="detect-page">
                 <!-- 左侧：上传区域 -->
@@ -1038,12 +1039,10 @@
                                 disabled>
                             &#128270; 开始识别
                         </button>
-                        <button type="button" class="btn" id="editAnnotationBtn" onclick="goToEditAnnotation()"
-                                style="background:#2563eb;color:#fff;display:none;">
+                        <button type="button" class="btn btn-edit-annotation" id="editAnnotationBtn" onclick="goToEditAnnotation()">
                             &#9998; 修改标注
                         </button>
-                        <button type="button" class="btn" id="saveToTrainingBtn" onclick="saveDetectionToTraining()"
-                                style="background:#f59e0b;color:#fff;display:none;">
+                        <button type="button" class="btn btn-save-training" id="saveToTrainingBtn" onclick="saveDetectionToTraining()">
                             &#128230; 保存到训练集
                         </button>
                         <button type="button" class="btn btn-secondary" onclick="clearDetect()">
@@ -1109,7 +1108,7 @@
                             <button type="button" class="btn btn-secondary btn-sm" onclick="importAnnotations()">
                                 &#128194; 导入 YOLO
                             </button>
-                            <button type="button" class="btn btn-secondary btn-sm" onclick="exportVOCAnnotations()" style="margin-left:6px;">
+                            <button type="button" class="btn btn-secondary btn-sm btn-export-voc" onclick="exportVOCAnnotations()">
                                 &#128190; 导出 VOC
                             </button>
                             <button type="button" class="btn btn-secondary btn-sm" onclick="importVOCAnnotations()">
@@ -1147,7 +1146,7 @@
                         <button type="button" class="btn btn-primary btn-sm" onclick="saveCurrentAnnotations()">
                             &#128190; 保存标注
                         </button>
-                        <button type="button" class="btn btn-sm" style="background:#f59e0b;color:#fff;" onclick="saveAnnotationToTraining()">
+                        <button type="button" class="btn btn-sm btn-save-training" onclick="saveAnnotationToTraining()">
                             &#128230; 保存到训练集
                         </button>
                         <div class="separator"></div>
@@ -1328,25 +1327,25 @@
                     <div id="rawUploadResult" class="upload-result"></div>
                 </div>
 
-                <div class="card" style="border-left:4px solid #8b5cf6;">
+                <div class="card card-purple-border">
                     <h3 class="training-subtitle">&#128396; LabelImg 标注工具</h3>
-                    <p style="font-size:13px;color:#6b7280;margin-bottom:14px;">
+                    <p class="label-img-desc">
                         <strong>LabelImg</strong> 是开源图像标注工具，输出 Pascal VOC XML 格式。
-                        标注结果会自动保存到项目的 <code style="background:#f3f4f6;padding:2px 6px;border-radius:4px;">backend/training/manual/images/</code> 目录。
+                        标注结果会自动保存到项目的 <code class="code-path">backend/training/manual/images/</code> 目录。
                     </p>
-                    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
-                        <button type="button" class="btn" style="background:#8b5cf6;color:#fff;" onclick="openLabelImg()">
+                    <div class="label-img-buttons">
+                        <button type="button" class="btn btn-open-labelimg" onclick="openLabelImg()">
                             &#128396; 一键打开 LabelImg
                         </button>
-                        <button type="button" class="btn" style="background:#059669;color:#fff;" onclick="syncLabelImgAnnotations()">
+                        <button type="button" class="btn btn-sync-labelimg" onclick="syncLabelImgAnnotations()">
                             &#128260; 同步 LabelImg 标注
                         </button>
-                        <button type="button" class="btn" style="background:#2563eb;color:#fff;" onclick="uploadToLabelImg()">
+                        <button type="button" class="btn btn-upload-labelimg" onclick="uploadToLabelImg()">
                             &#128228; 上传图片到 LabelImg
                         </button>
                     </div>
-                    <span id="labelImgStatus" style="font-size:12px;color:#6b7280;"></span>
-                    <div style="font-size:12px;color:#9ca3af;margin-top:8px;">
+                    <span id="labelImgStatus" class="labelimg-status"></span>
+                    <div class="labelimg-hint">
                         标注类别已预置：unpollinated / pollinated / bud<br>
                         标注完成后，点击"同步 LabelImg 标注"将标注数据导入系统，然后运行训练流水线。
                     </div>
@@ -3739,18 +3738,18 @@
                 <input type="password" id="aiConfigApiKey" placeholder="输入你的 API Key">
             </div>
             <div class="form-group">
-                <label>API Base URL <small style="color:#9ca3af;">（可选，默认自动填充）</small></label>
+                <label>API Base URL <small class="config-hint">（可选，默认自动填充）</small></label>
                 <input type="text" id="aiConfigBaseUrl" placeholder="https://api.example.com/v1">
             </div>
             <div class="form-group">
-                <label>模型名称 <small style="color:#9ca3af;">（可选）</small></label>
+                <label>模型名称 <small class="config-hint">（可选）</small></label>
                 <input type="text" id="aiConfigModel" placeholder="qwen-vl-max / glm-4v / deepseek-chat">
             </div>
             <div class="modal-actions">
                 <button type="button" class="btn btn-secondary" onclick="testAIConnection()">
                     &#128268; 测试连接
                 </button>
-                <button type="button" class="btn" style="background:#9ca3af;color:#fff;" onclick="closeAIConfig()">
+                <button type="button" class="btn btn-cancel" onclick="closeAIConfig()">
                     取消
                 </button>
                 <button type="button" class="btn btn-primary" onclick="saveAIConfig()">
