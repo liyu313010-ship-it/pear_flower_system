@@ -588,6 +588,19 @@
                                 <div class="text">暂无图片，请上传</div>
                             </div>
                         </div>
+                        <div class="image-pagination" id="imagePagination" style="display:none;">
+                            <button type="button" class="page-btn" id="pageFirstBtn" onclick="gotoPage(1)" title="首页">&laquo;</button>
+                            <button type="button" class="page-btn" id="pagePrevBtn" onclick="gotoPage(currentImagePage - 1)">&#8249;</button>
+                            <span class="page-info" id="pageInfo">第 1/1 页</span>
+                            <button type="button" class="page-btn" id="pageNextBtn" onclick="gotoPage(currentImagePage + 1)">&#8250;</button>
+                            <button type="button" class="page-btn" id="pageLastBtn" onclick="gotoPage(totalImagePages)" title="末页">&raquo;</button>
+                            <select class="page-size-select" id="pageSizeSelect" onchange="changePageSize(this.value)">
+                                <option value="12">12张/页</option>
+                                <option value="20" selected>20张/页</option>
+                                <option value="30">30张/页</option>
+                                <option value="50">50张/页</option>
+                            </select>
+                        </div>
                     </div>
                 </div>
 
@@ -1665,17 +1678,48 @@
     /**
      * 加载图片列表
      */
+    let currentImagePage = 1;
+    let totalImagePages = 1;
+    let currentPageSize = 20;
+    let totalImageCount = 0;
+
     async function loadImageList() {
         try {
-            const result = await getImageList();
+            const result = await getImageList(currentImagePage, currentPageSize);
             annotationState.imageList = result.images || result.items || result || [];
+            totalImageCount = result.total || annotationState.imageList.length;
+            totalImagePages = Math.ceil(totalImageCount / currentPageSize) || 1;
             renderImageGrid();
+            updatePaginationUI();
         } catch (error) {
             console.error('加载图片列表失败:', error);
-            // 如果后端不可用，使用空列表
             annotationState.imageList = [];
             renderImageGrid();
         }
+    }
+
+    function gotoPage(page) {
+        if (page < 1 || page > totalImagePages || page === currentImagePage) return;
+        currentImagePage = page;
+        loadImageList();
+    }
+
+    function changePageSize(size) {
+        currentPageSize = parseInt(size);
+        currentImagePage = 1;
+        loadImageList();
+    }
+
+    function updatePaginationUI() {
+        const pagination = document.getElementById('imagePagination');
+        if (!pagination) return;
+        pagination.style.display = totalImageCount > 0 ? 'flex' : 'none';
+        document.getElementById('pageInfo').textContent =
+            `第 ${currentImagePage}/${totalImagePages} 页 (共${totalImageCount}张)`;
+        document.getElementById('pageFirstBtn').disabled = currentImagePage <= 1;
+        document.getElementById('pagePrevBtn').disabled = currentImagePage <= 1;
+        document.getElementById('pageNextBtn').disabled = currentImagePage >= totalImagePages;
+        document.getElementById('pageLastBtn').disabled = currentImagePage >= totalImagePages;
     }
 
     /**

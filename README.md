@@ -240,4 +240,218 @@ python main.py
 ```
 1. 把 200 张图片复制到: backend/training/raw/images/
 2. 把 100+ 张备用图片放: backend/training/reserve/images/
-3. 打开前端 →
+3. 打开前端 → 数据标注 → 点 "📂 从文件夹导入"
+4. 图片瞬间进入系统 → 开始标注
+```
+
+工具栏右上角会实时显示 `训练集: N 张`。
+
+#### 内置 Canvas 标注
+
+1. 点击左侧缩略图选中图片
+2. 在图片上**拖动鼠标**绘制矩形框
+3. 选择类别（未授粉/已授粉/花蕾）
+4. 支持拖拽移动、调整大小、Delete 删除、Ctrl+Z 撤销
+5. 点击 **"💾 保存标注"** → **"📦 保存到训练集"**
+
+#### AI 辅助标注
+
+1. 在智能识别页使用 AI/YOLO 检测
+2. 点击 **"✏️ 修改标注"** 跳转到标注页
+3. 手动修正 AI 结果
+4. 保存到训练集
+
+---
+
+### 功能三：摄像头识别
+
+1. 点击 **"打开摄像头"** → 允许浏览器权限
+2. 将摄像头对准梨花，实时标注
+3. 点击 **"拍照识别"** 截取画面精确检测
+
+> 摄像头识别需要已训练好的 YOLO 模型。
+
+---
+
+### 功能四：训练流水线
+
+4 步训练流程（每步有进度条、状态实时显示）：
+
+```
+Step 1: 初始训练 → Step 2: 自动标注 → Step 3: 数据集划分 → Step 4: 正式训练
+```
+
+| 步骤 | 前提 | 说明 | 耗时 |
+|------|------|------|------|
+| Step 1 | 标注 30+ 张图片 | 使用预训练模型进行初始训练 | 10-30 分钟 |
+| Step 2 | 完成 Step 1 | 用初版模型自动标注 raw/ 中的图片 | 5-10 分钟 |
+| Step 3 | 完成 Step 1+2 | 划分训练集/验证集/测试集（7:2:1） | 几秒 |
+| Step 4 | 完成 Step 3 | 使用全部数据正式训练 | 20-60 分钟 |
+
+#### 流水线概览面板
+
+进入训练页可实时看到：
+
+```
+┌──────────┬──────────┬──────────┬──────────┐
+│ 手动标注  │ 待标注原始 │ 备用图片  │ 模型状态  │
+│    N     │    M     │    K     │  ●/✓/-  │
+└──────────┴──────────┴──────────┴──────────┘
+```
+
+训练步骤状态和进度每 3 秒自动刷新。
+
+---
+
+### 推荐工作流
+
+```
+  ┌─────────────────────────────────────────────────────┐
+  │  第1步：把 200 张图片放到 training/raw/images/       │
+  │  第2步：前端点"从文件夹导入" → 图片进入系统             │
+  │  第3步：逐张标注（Canvas 画框 + 选类别）              │
+  │  第4步：💾 保存标注 → 📦 保存到训练集                 │
+  │  第5步：训练流水线 Step 1 → 2 → 3 → 4               │
+  │  第6步：用训练好的模型做 YOLO/AI 混合检测             │
+  │  第7步：循环：检测更多 → 修正 → 再训练 → 模型越来越准  │
+  └─────────────────────────────────────────────────────┘
+```
+
+---
+
+## 📡 API 接口
+
+启动后端后访问 `http://localhost:8000/docs` 查看完整 Swagger 文档。
+
+| 模块 | 方法 | 路径 | 用途 |
+|------|------|------|------|
+| 图片 | POST | `/api/images/upload` | 上传图片 |
+| 图片 | GET | `/api/images` | 图片列表（分页） |
+| 图片 | POST | `/api/images/import-from-folder?folder=raw` | 从文件夹批量导入 |
+| 图片 | GET | `/api/images/folder-stats` | 文件夹图片统计 |
+| YOLO | POST | `/api/detection/detect/{id}` | 本地检测 |
+| YOLO | GET | `/api/detection/model-info` | 模型信息 |
+| AI | POST | `/api/ai-detection/detect/{id}?mode=auto` | 云端检测（混合模式） |
+| AI | POST | `/api/ai-detection/configure` | 配置 AI |
+| AI | GET | `/api/ai-detection/providers` | 可用提供商列表 |
+| 标注 | GET | `/api/annotations/{id}` | 获取标注 |
+| 标注 | POST | `/api/annotations/{id}` | 保存标注 |
+| 标注 | POST | `/api/annotations/export` | 导出标注 |
+| 标注 | POST | `/api/annotations/import` | 导入标注 |
+| 训练 | GET | `/api/training/status` | 流水线状态 |
+| 训练 | GET | `/api/training/pipeline-info` | 流水线概览（含备用图片数） |
+| 训练 | POST | `/api/training/train-initial` | Step 1 初始训练 |
+| 训练 | POST | `/api/training/auto-label` | Step 2 自动标注 |
+| 训练 | POST | `/api/training/split-dataset` | Step 3 划分数据集 |
+| 训练 | POST | `/api/training/train-final` | Step 4 正式训练 |
+| 训练 | POST | `/api/training/save-to-training` | 保存检测结果到训练集 |
+| 训练 | POST | `/api/training/save-annotated-to-training/{id}` | 保存标注到训练集 |
+| 审核 | GET | `/api/training/review/list` | 审核列表 |
+| 审核 | GET | `/api/training/review/stats` | 审核统计 |
+| 审核 | POST | `/api/training/review/{id}/approve` | 批准审核 |
+
+---
+
+## 🔧 配置说明
+
+### AI API 配置
+
+在前端 **"⚙ 配置 AI"** 面板中直接设置，或在 `backend/config.py` 中修改：
+
+```python
+AI_API_CONFIG = {
+    "current_provider": "qwen",
+    "api_keys": {
+        "qwen": "sk-your-api-key",
+    },
+}
+```
+
+| 提供商 | 模型名 | 说明 |
+|--------|--------|------|
+| 通义千问 | `qwen-vl-max` | 最强视觉模型（推荐） |
+| 通义千问 | `qwen-vl-plus` | 性价比版 |
+| 智谱 | `glm-4v` | 视觉模型 |
+
+### 训练参数
+
+```python
+PIPELINE_CONFIG = {
+    "initial_epochs": 100,       # 初始训练轮数
+    "final_epochs": 200,         # 正式训练轮数
+    "initial_batch": 16,         # 初始训练批大小
+    "auto_label_confidence": 0.35,  # 自动标注置信度阈值
+    "train_ratio": 0.7,          # 训练集比例
+    "val_ratio": 0.2,            # 验证集比例
+}
+```
+
+### VS Code Live Server
+
+`.vscode/settings.json` 已配置忽略 `backend/`、`training/` 等目录的文件变更，避免训练输出触发页面刷新闪烁。
+
+---
+
+## ❓ 常见问题
+
+<details>
+<summary><b>Q: 启动后端报错 "Address already in use"</b></summary>
+
+端口 8000 被占用，换端口：
+```bash
+cd backend && python main.py
+# 或修改 main.py 中的端口号
+```
+同时修改 `frontend/index.html` 中的 `API_BASE`。
+</details>
+
+<details>
+<summary><b>Q: 页面一直在闪烁刷新</b></summary>
+
+Live Server 监控到了 backend 目录的文件变化。已通过 `.vscode/settings.json` 配置忽略这些目录。重启 Live Server 即可。
+</details>
+
+<details>
+<summary><b>Q: AI 检测全部判为"未授粉"</b></summary>
+
+已内置 **混合检测模式**（YOLO 定位 + AI 分类），比纯 AI 检测准确得多。在检测时选择 AI 引擎，系统自动使用混合模式。
+</details>
+
+<details>
+<summary><b>Q: 保存到训练集时报 500 错误</b></summary>
+
+可能原因：图片文件已被删除但元数据残留。已修复——即使图片文件丢失，标注标签仍会正确保存。
+</details>
+
+<details>
+<summary><b>Q: 训练时 "CUDA out of memory"</b></summary>
+
+```bash
+# 降低批大小
+python train.py --batch_size 4
+# 或使用 CPU
+python train.py --device cpu
+```
+</details>
+
+<details>
+<summary><b>Q: 如何提高检测精度？</b></summary>
+
+1. 标注更多数据（建议 100+ 张）
+2. 使用 AI 混合检测 + 手动修正
+3. 运行完整 4 步训练流水线
+4. 增加训练轮数
+5. 循环：检测 → 修正 → 再训练
+</details>
+
+<details>
+<summary><b>Q: 100+ 张备用图片怎么处理？</b></summary>
+
+放到 `backend/training/reserve/images/` 目录。它们不会被训练，需要时点 **"从备用导入"** 即可加入系统。
+</details>
+
+---
+
+## 📄 许可证
+
+本项目仅供学习和研究使用。
