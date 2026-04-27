@@ -2397,14 +2397,46 @@
         }
 
         try {
-            // 先保存标注
+            // 先保存标注到系统
             await saveCurrentAnnotations(true);
 
-            const res = await request(`${API_BASE}/api/training/save-annotated-to-training/${annotationState.currentImageId}`, {
-                method: 'POST',
+            // 转换标注为 YOLO 格式，直接发送给后端
+            const img = annotationState.currentImageObj;
+            const imgW = img ? img.naturalWidth : 640;
+            const imgH = img ? img.naturalHeight : 480;
+
+            const yoloAnnotations = annotationState.annotations.map(ann => {
+                const [px, py, pw, ph] = ann.bbox;
+                return {
+                    id: ann.id,
+                    class_id: ann.class_id,
+                    class_name: ann.class_name,
+                    bbox: [
+                        (px + pw / 2) / imgW,
+                        (py + ph / 2) / imgH,
+                        pw / imgW,
+                        ph / imgH
+                    ],
+                };
             });
 
-            showToast(res.message || '已保存到训练集', 'success');
+            const res = await fetch(`${API_BASE}/api/training/save-to-training`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    image_id: annotationState.currentImageId,
+                    annotations: yoloAnnotations,
+                    source: 'manual'
+                })
+            });
+            if (!res.ok) {
+                const errData = await res.json();
+                throw new Error(errData.detail || '保存失败');
+            }
+            const data = await res.json();
+            showToast(data.message || '已保存到训练集', 'success');
+            // 去训练页面看数量变化
+            loadImageList(); // 刷新标注列表
         } catch (error) {
             showToast('保存到训练集失败: ' + error.message, 'error');
         }

@@ -503,8 +503,11 @@ async def save_to_training(req: SaveToTrainingRequest):
     filename = Path(file_path).name
     dest_image = MANUAL_IMAGE_DIR / filename
 
-    if not dest_image.exists():
-        shutil.copy2(file_path, dest_image)
+    if not dest_image.exists() and file_path.exists():
+        try:
+            shutil.copy2(file_path, dest_image)
+        except Exception:
+            pass  # 图片复制失败不阻止标注保存
 
     label_filename = filename.rsplit(".", 1)[0] + ".txt"
     label_path = MANUAL_LABEL_DIR / label_filename
@@ -971,6 +974,9 @@ async def save_annotated_to_training(image_id: str):
         raise HTTPException(status_code=404, detail="图片不存在")
 
     file_path, image_info = result
+    if not file_path.exists():
+        raise HTTPException(status_code=400, detail=f"图片文件已丢失: {file_path}，请重新上传")
+
     img_w = image_info.get("width", 640)
     img_h = image_info.get("height", 480)
 
@@ -984,8 +990,11 @@ async def save_annotated_to_training(image_id: str):
     filename = Path(file_path).name
     dest_image = MANUAL_IMAGE_DIR / filename
 
-    if not dest_image.exists():
-        shutil.copy2(file_path, dest_image)
+    try:
+        if not dest_image.exists():
+            shutil.copy2(file_path, dest_image)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"复制图片失败: {str(e)}")
 
     label_filename = filename.rsplit(".", 1)[0] + ".txt"
     label_path = MANUAL_LABEL_DIR / label_filename
