@@ -476,16 +476,23 @@ class AIDetectionService:
 
         json_match = re.search(r'```(?:json)?\s*([\s\S]*?)\s*```', content)
         if json_match:
-            return json.loads(json_match.group(1))
+            parsed = json.loads(json_match.group(1))
+        else:
+            brace_start = content.find("{")
+            brace_end = content.rfind("}")
+            if brace_start != -1 and brace_end != -1:
+                try:
+                    parsed = json.loads(content[brace_start:brace_end + 1])
+                except json.JSONDecodeError:
+                    parsed = None
+            else:
+                parsed = None
 
-        brace_start = content.find("{")
-        brace_end = content.rfind("}")
-        if brace_start != -1 and brace_end != -1:
-            try:
-                return json.loads(content[brace_start:brace_end + 1])
-            except json.JSONDecodeError:
-                pass
-
+        # 兼容 AI 直接返回数组 [{...}] 的情况
+        if isinstance(parsed, list):
+            return {"detections": parsed}
+        if isinstance(parsed, dict):
+            return parsed
         return {"detections": []}
 
 

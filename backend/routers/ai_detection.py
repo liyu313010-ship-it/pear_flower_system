@@ -158,8 +158,9 @@ async def ai_detect_existing(
         # 混合模式：先用 YOLO 定位
         if mode in ("auto", "hybrid"):
             try:
-                from services.detection_service import detector
-                _, yolo_detections = detector.detect_file(file_path, confidence_threshold)
+                from services.detection_service import detection_service as yolo_service
+                yolo_service.load_model()
+                _, yolo_detections = yolo_service.detect_file(file_path, confidence_threshold)
                 if yolo_detections:
                     yolo_boxes = [
                         (d["bbox"][0], d["bbox"][1], d["bbox"][2], d["bbox"][3])
