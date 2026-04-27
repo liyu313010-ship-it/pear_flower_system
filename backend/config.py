@@ -26,6 +26,7 @@ RAW_IMAGE_DIR = TRAIN_DIR / "raw" / "images"         # 待自动标注原始图�
 RAW_LABEL_DIR = TRAIN_DIR / "raw" / "labels"         # 自动标注输出标签
 REVIEW_IMAGE_DIR = TRAIN_DIR / "review" / "images"   # 待审核图片（AI预标注）
 REVIEW_LABEL_DIR = TRAIN_DIR / "review" / "labels"   # 审核通过的标签
+RESERVE_IMAGE_DIR = TRAIN_DIR / "reserve" / "images"  # 备用图片（不放训练集）
 SPLIT_IMAGE_DIR = TRAIN_DIR / "images"               # 划分后图片
 SPLIT_LABEL_DIR = TRAIN_DIR / "labels"               # 划分后标签
 TEMP_IMAGE_DIR = TRAIN_DIR / "temp" / "images"       # 临时训练图片

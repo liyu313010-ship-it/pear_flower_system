@@ -9,12 +9,9 @@ from fastapi.middleware.cors import CORSMiddleware
 from pathlib import Path
 
 from config import (
-    UPLOAD_DIR,
-    ANNOTATION_DIR,
-    EXPORT_DIR,
-    CORS_ORIGINS,
+    UPLOAD_DIR, ANNOTATION_DIR, EXPORT_DIR,
     TRAIN_DIR, MANUAL_IMAGE_DIR, MANUAL_LABEL_DIR,
-    RAW_IMAGE_DIR, RAW_LABEL_DIR,
+    RAW_IMAGE_DIR, RAW_LABEL_DIR, RESERVE_IMAGE_DIR,
     SPLIT_IMAGE_DIR, SPLIT_LABEL_DIR,
     TEMP_IMAGE_DIR, TEMP_LABEL_DIR,
     MODEL_DIR, MODEL_WEIGHTS_DIR, MODEL_TRAINED_DIR,
@@ -67,7 +64,7 @@ async def startup_event():
     dirs = [
         UPLOAD_DIR, ANNOTATION_DIR, EXPORT_DIR,
         TRAIN_DIR, MANUAL_IMAGE_DIR, MANUAL_LABEL_DIR,
-        RAW_IMAGE_DIR, RAW_LABEL_DIR,
+        RAW_IMAGE_DIR, RAW_LABEL_DIR, RESERVE_IMAGE_DIR,
         SPLIT_IMAGE_DIR / "train", SPLIT_IMAGE_DIR / "val", SPLIT_IMAGE_DIR / "test",
         SPLIT_LABEL_DIR / "train", SPLIT_LABEL_DIR / "val", SPLIT_LABEL_DIR / "test",
         TEMP_IMAGE_DIR / "train", TEMP_IMAGE_DIR / "val",

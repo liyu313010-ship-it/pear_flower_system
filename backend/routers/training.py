@@ -15,7 +15,7 @@ from services import annotation_service, image_service
 from models import AnnotationSaveRequest
 from config import (
     CLASSES, CLASS_NAMES_CN, CLASS_COLORS_HEX,
-    PIPELINE_CONFIG, NUM_CLASSES, RAW_IMAGE_DIR,
+    PIPELINE_CONFIG, NUM_CLASSES, RAW_IMAGE_DIR, RESERVE_IMAGE_DIR,
     TRAIN_DIR, MANUAL_IMAGE_DIR, MANUAL_LABEL_DIR, RAW_LABEL_DIR,
     REVIEW_IMAGE_DIR, REVIEW_LABEL_DIR,
     SPLIT_IMAGE_DIR, SPLIT_LABEL_DIR, DATASET_YAML,
@@ -148,6 +148,7 @@ async def get_pipeline_info():
     test_imgs = list(SPLIT_IMAGE_DIR.glob("test/*"))
     manual_imgs = list(MANUAL_IMAGE_DIR.glob("*"))
     raw_imgs = list(RAW_IMAGE_DIR.glob("*"))
+    reserve_imgs = list(RESERVE_IMAGE_DIR.glob("*"))
 
     model_exists = MODEL_DIR / "best.pt"
     initial_exists = INITIAL_MODEL_PATH.exists()
@@ -167,6 +168,7 @@ async def get_pipeline_info():
         "data_overview": {
             "manual_annotated": len(manual_imgs),
             "raw_unlabeled": len(raw_imgs),
+            "reserve_images": len(reserve_imgs),
             "train_split": len(train_imgs),
             "val_split": len(val_imgs),
             "test_split": len(test_imgs),

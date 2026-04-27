@@ -2845,9 +2845,10 @@
             html += `<div><strong>信度阈值:</strong> ${info.pipeline_config.auto_label_confidence}</div>`;
             html += `</div>`;
             html += `<hr style="margin:12px 0;">`;
-            html += `<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;text-align:center;">`;
+            html += `<div style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:12px;text-align:center;">`;
             html += `<div style="background:#f3f4f6;padding:12px;border-radius:8px;"><div style="font-size:24px;font-weight:700;">${info.data_overview.manual_annotated}</div><div style="color:#555;">手动标注</div></div>`;
             html += `<div style="background:#f3f4f6;padding:12px;border-radius:8px;"><div style="font-size:24px;font-weight:700;">${info.data_overview.raw_unlabeled}</div><div style="color:#555;">待标注原始</div></div>`;
+            html += `<div style="background:#f3f4f6;padding:12px;border-radius:8px;"><div style="font-size:24px;font-weight:700;">${info.data_overview.reserve_images ?? 0}</div><div style="color:#555;">备用图片</div></div>`;
             if (info.models.final_model_exists) {
                 html += `<div style="background:#d1fae5;padding:12px;border-radius:8px;"><div style="font-size:24px;font-weight:700;">&#10003;</div><div style="color:#059669;">最终模型就绪</div></div>`;
             } else if (info.models.initial_model_exists) {
