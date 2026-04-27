@@ -1045,10 +1045,15 @@
     async function importAnnotations(file) {
         const formData = new FormData();
         formData.append('file', file);
-        return request(`${API_BASE}/api/annotations/import`, {
+        const response = await fetch(`${API_BASE}/api/annotations/import`, {
             method: 'POST',
             body: formData
         });
+        if (!response.ok) {
+            const errorText = await response.text();
+            throw new Error(`导入失败 (${response.status}): ${errorText}`);
+        }
+        return await response.json();
     }
 
     /**
@@ -1136,11 +1141,16 @@
         try {
             // 先上传图片到系统获取 image_id
             const uploadFormData = new FormData();
-            uploadFormData.append('file', detectFile);
-            const uploadResult = await request(`${API_BASE}/api/images/upload`, {
+            uploadFormData.append('files', detectFile);
+            const uploadResponse = await fetch(`${API_BASE}/api/images/upload`, {
                 method: 'POST',
                 body: uploadFormData,
             });
+            if (!uploadResponse.ok) {
+                const errorText = await uploadResponse.text();
+                throw new Error(`上传失败 (${uploadResponse.status}): ${errorText}`);
+            }
+            const uploadResult = await uploadResponse.json();
             detectCurrentImageId = uploadResult.image_id;
 
             let result;
@@ -1598,10 +1608,15 @@
     async function aiDetectImage(file) {
         const formData = new FormData();
         formData.append('file', file);
-        return request(`${API_BASE}/api/ai-detection/detect`, {
+        const response = await fetch(`${API_BASE}/api/ai-detection/detect`, {
             method: 'POST',
             body: formData,
         });
+        if (!response.ok) {
+            const errorText = await response.text();
+            throw new Error(`AI检测失败 (${response.status}): ${errorText}`);
+        }
+        return await response.json();
     }
 
     // ================================================================
