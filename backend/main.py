@@ -6,6 +6,7 @@
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import Response
 
 from config import (
     UPLOAD_DIR,
@@ -105,6 +106,16 @@ async def root():
 async def health_check():
     """健康检查接口"""
     return {"status": "healthy"}
+
+
+# ========== 忽略开发工具请求（Vite HMR / LiveReload 等）==========
+@app.api_route("/{path:path}", methods=["GET", "POST", "PUT", "DELETE", "PATCH", "HEAD", "OPTIONS"])
+async def catch_all_fallback(path: str):
+    """忽略开发工具的热更新请求，避免 404 日志噪音"""
+    noise_paths = ["@vite", "@react", "__vite", "vite", "ws", "hot-update", "livereload", "socket.io"]
+    if any(n in path for n in noise_paths):
+        return Response(status_code=204)
+    return Response(status_code=404, content='{"detail":"Not Found"}')
 
 
 # ========== 启动命令 ==========

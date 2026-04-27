@@ -701,10 +701,14 @@ body {
     height: 100%;
     background: rgba(15, 23, 42, 0.4);
     backdrop-filter: blur(4px);
-    display: flex;
+    display: none;
     align-items: center;
     justify-content: center;
     z-index: 2000;
+}
+
+.modal-overlay.show {
+    display: flex;
     animation: modalFadeIn 0.2s ease;
 }
 
