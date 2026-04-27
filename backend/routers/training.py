@@ -12,10 +12,12 @@ from typing import List, Optional
 
 from services.training_service import training_pipeline
 from services import annotation_service, image_service
+from models import AnnotationSaveRequest
 from config import (
     CLASSES, CLASS_NAMES_CN, CLASS_COLORS_HEX,
     PIPELINE_CONFIG, NUM_CLASSES, RAW_IMAGE_DIR,
     TRAIN_DIR, MANUAL_IMAGE_DIR, MANUAL_LABEL_DIR, RAW_LABEL_DIR,
+    REVIEW_IMAGE_DIR, REVIEW_LABEL_DIR,
     SPLIT_IMAGE_DIR, SPLIT_LABEL_DIR, DATASET_YAML,
     MODEL_DIR, MODEL_TRAINED_DIR, INITIAL_MODEL_PATH,
     generate_dataset_yaml, UPLOAD_DIR,
@@ -546,6 +548,410 @@ async def save_to_training(req: SaveToTrainingRequest):
         "image_path": str(dest_image),
         "label_path": str(label_path),
         "annotation_count": len(lines),
+    }
+
+
+# ============================================
+# 批量审核功能 - 用于审核 AI 自动标注结果
+# ============================================
+
+@router.post("/start-review", summary="开始审核：将自动标注结果移入审核区")
+async def start_review():
+    """
+    将 raw/images 和 raw/labels 中的自动标注结果复制到 review/ 目录
+    供人工审核和修正
+    """
+    import shutil
+
+    REVIEW_IMAGE_DIR.mkdir(parents=True, exist_ok=True)
+    REVIEW_LABEL_DIR.mkdir(parents=True, exist_ok=True)
+
+    if not RAW_IMAGE_DIR.exists():
+        raise HTTPException(status_code=400, detail="原始图片目录不存在，请先上传图片")
+    if not RAW_LABEL_DIR.exists():
+        raise HTTPException(status_code=400, detail="自动标注标签目录不存在，请先执行自动标注")
+
+    copied_images = 0
+    copied_labels = 0
+
+    # 复制所有图片和标签
+    for img_path in RAW_IMAGE_DIR.iterdir():
+        if img_path.suffix.lower() in (".jpg", ".jpeg", ".png", ".bmp", ".webp"):
+            dest = REVIEW_IMAGE_DIR / img_path.name
+            if not dest.exists():
+                shutil.copy2(img_path, dest)
+            copied_images += 1
+
+    for label_path in RAW_LABEL_DIR.iterdir():
+        if label_path.suffix == ".txt":
+            dest = REVIEW_LABEL_DIR / label_path.name
+            if not dest.exists():
+                shutil.copy2(label_path, dest)
+            copied_labels += 1
+
+    return {
+        "success": True,
+        "message": f"已将 {copied_images} 张图片、{copied_labels} 个标注移入审核区",
+        "image_count": copied_images,
+        "label_count": copied_labels,
+    }
+
+
+@router.get("/review/list", summary="获取待审核图片列表")
+async def get_review_list(page: int = 1, page_size: int = 50):
+    """
+    获取待审核的图片列表（包含审核状态）
+    """
+    import json
+
+    if not REVIEW_IMAGE_DIR.exists():
+        return {"success": True, "images": [], "total": 0}
+
+    status_file = REVIEW_IMAGE_DIR / ".review_status.json"
+    review_status = {}
+    if status_file.exists():
+        try:
+            review_status = json.loads(status_file.read_text(encoding="utf-8"))
+        except:
+            review_status = {}
+
+    all_images = []
+    for img_path in sorted(REVIEW_IMAGE_DIR.iterdir()):
+        if img_path.suffix.lower() in (".jpg", ".jpeg", ".png", ".bmp", ".webp"):
+            image_id = img_path.stem
+            label_path = REVIEW_LABEL_DIR / (image_id + ".txt")
+
+            status = review_status.get(image_id, {})
+            all_images.append({
+                "image_id": image_id,
+                "filename": img_path.name,
+                "has_labels": label_path.exists(),
+                "review_status": status.get("status", "pending"),
+                "review_time": status.get("review_time"),
+            })
+
+    # 分页
+    total = len(all_images)
+    start = (page - 1) * page_size
+    end = start + page_size
+    paginated = all_images[start:end]
+
+    return {
+        "success": True,
+        "images": paginated,
+        "total": total,
+        "page": page,
+        "page_size": page_size,
+    }
+
+
+@router.get("/review/{image_id}", summary="获取待审核图片及其 AI 标注")
+async def get_review_image(image_id: str):
+    """
+    获取单张待审核图片的详细信息和 AI 标注
+    """
+    import json
+
+    img_path = REVIEW_IMAGE_DIR / f"{image_id}.jpg"
+    if not img_path.exists():
+        img_path = REVIEW_IMAGE_DIR / f"{image_id}.jpeg"
+    if not img_path.exists():
+        img_path = REVIEW_IMAGE_DIR / f"{image_id}.png"
+    if not img_path.exists():
+        raise HTTPException(status_code=404, detail="图片不存在")
+
+    label_path = REVIEW_LABEL_DIR / f"{image_id}.txt"
+
+    # 读取 AI 标注
+    annotations = []
+    if label_path.exists():
+        lines = label_path.read_text(encoding="utf-8").strip().split("\n")
+        for line in lines:
+            if not line.strip():
+                continue
+            parts = line.strip().split()
+            if len(parts) >= 5:
+                class_id = int(parts[0])
+                annotations.append({
+                    "class_id": class_id,
+                    "class_name": CLASS_NAMES_CN.get(class_id, "未知"),
+                    "bbox": [float(parts[1]), float(parts[2]), float(parts[3]), float(parts[4])],
+                })
+
+    # 获取图片尺寸
+    try:
+        from PIL import Image
+        with Image.open(img_path) as img:
+            img_w, img_h = img.size
+    except:
+        img_w, img_h = 640, 480
+
+    # 获取审核状态
+    status_file = REVIEW_IMAGE_DIR / ".review_status.json"
+    review_status = {}
+    if status_file.exists():
+        try:
+            review_status = json.loads(status_file.read_text(encoding="utf-8"))
+        except:
+            pass
+
+    status_info = review_status.get(image_id, {})
+
+    return {
+        "success": True,
+        "image_id": image_id,
+        "filename": img_path.name,
+        "width": img_w,
+        "height": img_h,
+        "annotations": annotations,
+        "review_status": status_info.get("status", "pending"),
+        "review_notes": status_info.get("notes", ""),
+    }
+
+
+@router.post("/review/{image_id}", summary="保存审核修正后的标注")
+async def save_review_image(image_id: str, req: AnnotationSaveRequest):
+    """
+    保存人工审核修正后的标注
+    """
+    import json
+    from datetime import datetime
+
+    img_path = REVIEW_IMAGE_DIR / f"{image_id}.jpg"
+    if not img_path.exists():
+        img_path = REVIEW_IMAGE_DIR / f"{image_id}.png"
+    if not img_path.exists():
+        raise HTTPException(status_code=404, detail="图片不存在")
+
+    # 获取图片尺寸
+    try:
+        from PIL import Image
+        with Image.open(img_path) as img:
+            img_w, img_h = img.size
+    except:
+        img_w, img_h = 640, 480
+
+    # 保存修正后的标注
+    label_path = REVIEW_LABEL_DIR / f"{image_id}.txt"
+    lines = []
+    for ann in req.annotations:
+        class_id = ann.get("class_id", 0)
+        bbox = ann.get("bbox", [0, 0, 0, 0])
+        if len(bbox) >= 4:
+            x_center, y_center, norm_w, norm_h = bbox
+            x_center = max(0, min(1, x_center))
+            y_center = max(0, min(1, y_center))
+            norm_w = max(0, min(1, norm_w))
+            norm_h = max(0, min(1, norm_h))
+            lines.append(f"{class_id} {x_center:.6f} {y_center:.6f} {norm_w:.6f} {norm_h:.6f}")
+
+    with open(label_path, "w", encoding="utf-8") as f:
+        f.write("\n".join(lines))
+
+    # 更新审核状态
+    status_file = REVIEW_IMAGE_DIR / ".review_status.json"
+    review_status = {}
+    if status_file.exists():
+        try:
+            review_status = json.loads(status_file.read_text(encoding="utf-8"))
+        except:
+            pass
+
+    review_status[image_id] = {
+        "status": "reviewed",
+        "review_time": datetime.now().isoformat(),
+        "annotation_count": len(lines),
+    }
+
+    with open(status_file, "w", encoding="utf-8") as f:
+        json.dump(review_status, f, ensure_ascii=False, indent=2)
+
+    return {
+        "success": True,
+        "message": f"已保存审核结果: {image_id} ({len(lines)} 个标注)",
+        "annotation_count": len(lines),
+    }
+
+
+@router.post("/review/{image_id}/approve", summary="批准单张图片（标记为已通过）")
+async def approve_review_image(image_id: str):
+    """
+    标记单张图片为审核通过（不做修改，直接使用 AI 标注）
+    """
+    import json
+    from datetime import datetime
+
+    status_file = REVIEW_IMAGE_DIR / ".review_status.json"
+    review_status = {}
+    if status_file.exists():
+        try:
+            review_status = json.loads(status_file.read_text(encoding="utf-8"))
+        except:
+            pass
+
+    review_status[image_id] = {
+        "status": "approved",
+        "review_time": datetime.now().isoformat(),
+    }
+
+    with open(status_file, "w", encoding="utf-8") as f:
+        json.dump(review_status, f, ensure_ascii=False, indent=2)
+
+    return {
+        "success": True,
+        "message": f"已批准: {image_id}",
+    }
+
+
+@router.post("/review/approve-all", summary="批量批准所有待审核图片")
+async def approve_all_review():
+    """
+    批量将所有待审核图片标记为已通过
+    用于 AI 标注质量很高时快速通过
+    """
+    import json
+    from datetime import datetime
+
+    if not REVIEW_IMAGE_DIR.exists():
+        raise HTTPException(status_code=400, detail="审核目录不存在")
+
+    status_file = REVIEW_IMAGE_DIR / ".review_status.json"
+    review_status = {}
+    if status_file.exists():
+        try:
+            review_status = json.loads(status_file.read_text(encoding="utf-8"))
+        except:
+            pass
+
+    approved_count = 0
+    for img_path in REVIEW_IMAGE_DIR.iterdir():
+        if img_path.suffix.lower() in (".jpg", ".jpeg", ".png"):
+            image_id = img_path.stem
+            if image_id not in review_status or review_status[image_id].get("status") == "pending":
+                review_status[image_id] = {
+                    "status": "approved",
+                    "review_time": datetime.now().isoformat(),
+                }
+                approved_count += 1
+
+    with open(status_file, "w", encoding="utf-8") as f:
+        json.dump(review_status, f, ensure_ascii=False, indent=2)
+
+    return {
+        "success": True,
+        "message": f"已批量批准 {approved_count} 张图片",
+        "approved_count": approved_count,
+    }
+
+
+@router.get("/review/stats", summary="获取审核统计信息")
+async def get_review_stats():
+    """
+    获取审核进度统计
+    """
+    import json
+
+    if not REVIEW_IMAGE_DIR.exists():
+        return {
+            "success": True,
+            "total": 0,
+            "pending": 0,
+            "reviewed": 0,
+            "approved": 0,
+        }
+
+    total_images = sum(
+        1 for f in REVIEW_IMAGE_DIR.iterdir()
+        if f.suffix.lower() in (".jpg", ".jpeg", ".png", ".bmp", ".webp")
+    )
+
+    status_file = REVIEW_IMAGE_DIR / ".review_status.json"
+    review_status = {}
+    if status_file.exists():
+        try:
+            review_status = json.loads(status_file.read_text(encoding="utf-8"))
+        except:
+            pass
+
+    pending = 0
+    reviewed = 0
+    approved = 0
+    for image_id, status in review_status.items():
+        s = status.get("status", "pending")
+        if s == "pending":
+            pending += 1
+        elif s == "reviewed":
+            reviewed += 1
+        elif s == "approved":
+            approved += 1
+
+    # 没有状态的算作 pending
+    actual_pending = total_images - reviewed - approved
+    if actual_pending < 0:
+        actual_pending = 0
+
+    return {
+        "success": True,
+        "total": total_images,
+        "pending": actual_pending,
+        "reviewed": reviewed,
+        "approved": approved,
+        "progress": round((reviewed + approved) / total_images * 100, 1) if total_images > 0 else 0,
+    }
+
+
+@router.post("/review/commit-to-training", summary="提交审核结果到训练集")
+async def commit_review_to_training():
+    """
+    将所有审核通过的图片及标注提交到训练集
+    用于 Step 3 数据集划分
+    """
+    import shutil
+    import json
+
+    if not REVIEW_IMAGE_DIR.exists():
+        raise HTTPException(status_code=400, detail="审核目录不存在")
+
+    MANUAL_IMAGE_DIR.mkdir(parents=True, exist_ok=True)
+    MANUAL_LABEL_DIR.mkdir(parents=True, exist_ok=True)
+
+    status_file = REVIEW_IMAGE_DIR / ".review_status.json"
+    review_status = {}
+    if status_file.exists():
+        try:
+            review_status = json.loads(status_file.read_text(encoding="utf-8"))
+        except:
+            pass
+
+    committed_count = 0
+    for img_path in REVIEW_IMAGE_DIR.iterdir():
+        if img_path.suffix.lower() not in (".jpg", ".jpeg", ".png", ".bmp", ".webp"):
+            continue
+
+        image_id = img_path.stem
+        status_info = review_status.get(image_id, {})
+        status = status_info.get("status", "pending")
+
+        # 只提交 approved 或 reviewed 的图片
+        if status in ("approved", "reviewed"):
+            # 复制图片
+            dest_img = MANUAL_IMAGE_DIR / img_path.name
+            if not dest_img.exists():
+                shutil.copy2(img_path, dest_img)
+
+            # 复制标签
+            label_path = REVIEW_LABEL_DIR / (image_id + ".txt")
+            if label_path.exists():
+                dest_label = MANUAL_LABEL_DIR / label_path.name
+                if not dest_label.exists():
+                    shutil.copy2(label_path, dest_label)
+
+            committed_count += 1
+
+    return {
+        "success": True,
+        "message": f"已提交 {committed_count} 张图片到训练集",
+        "committed_count": committed_count,
     }
 
 

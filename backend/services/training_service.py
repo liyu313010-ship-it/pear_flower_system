@@ -331,8 +331,8 @@ class TrainingPipeline:
             self._set_running(task, "正在收集标注数据...")
             self._create_dirs()
 
-            image_sources = [MANUAL_IMAGE_DIR, RAW_IMAGE_DIR]
-            label_sources = [MANUAL_LABEL_DIR, RAW_LABEL_DIR]
+            image_sources = [MANUAL_IMAGE_DIR, RAW_IMAGE_DIR, REVIEW_IMAGE_DIR]
+            label_sources = [MANUAL_LABEL_DIR, RAW_LABEL_DIR, REVIEW_LABEL_DIR]
 
             pairs = []
             for img_dir, lbl_dir in zip(image_sources, label_sources):
