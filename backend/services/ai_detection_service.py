@@ -2,13 +2,14 @@
 """
 AI 视觉大模型检测服务
 支持 deepseek、通义千问、智谱等视觉大模型对梨花授粉状态进行检测
+支持混合模式：YOLO 定位 + AI 分类验证
 """
 
 import os
 import json
 import base64
 import re
-from typing import Dict, List, Optional, Any
+from typing import Dict, List, Optional, Any, Tuple
 
 import httpx
 import cv2
@@ -19,88 +20,108 @@ from config import (
     CONFIDENCE_THRESHOLD, AI_API_CONFIG,
 )
 
-DETECTION_PROMPT = """你是一位专业的梨花授粉状态检测专家，擅长从图片中逐朵识别梨花并精确判断其授粉状态。
+# ============================================================
+# NMS (非极大值抑制)
+# ============================================================
+def _iou(box1, box2):
+    """计算两个边界框的 IoU（交并比）"""
+    x1 = max(box1[0], box2[0])
+    y1 = max(box1[1], box2[1])
+    x2 = min(box1[0] + box1[2], box2[0] + box2[2])
+    y2 = min(box1[1] + box1[3], box2[1] + box2[3])
+    if x2 <= x1 or y2 <= y1:
+        return 0.0
+    inter = (x2 - x1) * (y2 - y1)
+    area1 = box1[2] * box1[3]
+    area2 = box2[2] * box2[3]
+    return inter / (area1 + area2 - inter + 1e-6)
 
-## 任务要求
-逐朵检测图片中每一朵可见的梨花（包括被部分遮挡的），为每朵花标注精确的边界框并判断其授粉状态类别。
 
-## 三种类别的精确判定标准
+def apply_nms(detections: List[Dict], iou_threshold: float = 0.45) -> List[Dict]:
+    """对检测结果应用 NMS，去除重叠框"""
+    if not detections:
+        return []
+    boxes = [d["bbox"] for d in detections]
+    scores = [d.get("confidence", 0.5) for d in detections]
+    indices = list(range(len(boxes)))
+    indices.sort(key=lambda i: scores[i], reverse=True)
 
-### 类别0：未授粉 (unpollinated) — class_id=0
-**核心特征：花朵完全开放且处于新鲜状态**
-- 花瓣：纯白色，5片花瓣完整展开、平展或微向外翻，无枯黄、褐变、卷曲
-- 花蕊：雄蕊花丝挺立，花药饱满呈鲜黄色或淡黄色，肉眼可见黄色花粉
-- 柱头：中央雌蕊柱头未膨大，颜色偏绿或淡黄
-- 整体观感：花朵饱满圆润，花瓣有光泽感，看起来刚开放不久
-- **判定关键**：花瓣全白+花蕊鲜黄=未授粉
+    keep = []
+    while indices:
+        current = indices.pop(0)
+        keep.append(current)
+        indices = [
+            i for i in indices
+            if _iou(boxes[current], boxes[i]) < iou_threshold
+        ]
+    return [detections[i] for i in sorted(keep)]
 
-### 类别1：已授粉 (pollinated) — class_id=1
-**核心特征：花朵出现授粉后的衰老变化**
-- 花瓣：开始变色（泛黄、泛褐、出现褐色斑点）或卷曲、萎缩、部分脱落
-- 花蕊：花药变深色（深褐色至黑色），花粉散落完毕，花丝干枯
-- 柱头/子房：雌蕊基部子房明显膨大（这是最关键的授粉标志）
-- 整体观感：花朵失去新鲜感，呈现衰老态
-- **判定关键**：花瓣变色/脱落+花蕊变深/子房膨大=已授粉
-- **注意**：即使花瓣尚白但子房已明显膨大，也应判为已授粉
 
-### 类别2：花蕾 (bud) — class_id=2
-**核心特征：花朵尚未开放**
-- 形态：紧密闭合的椭圆形或圆球形花苞
-- 花瓣：未展开，可见绿色萼片包裹或白色花瓣紧闭
-- 大小：明显小于已开放的花朵
-- **判定关键**：花瓣未展开=花蕾
-- **注意**：刚开始绽开露出花瓣但尚未完全展开的，归入未授粉(class_id=0)
+# ============================================================
+# 检测提示词 - 精简优化版
+# ============================================================
+DETECTION_PROMPT = """你是一位梨花授粉状态检测专家。请逐朵检测图片中的梨花，为每朵花标注边界框并准确判断授粉状态。
 
-## 判定决策流程
-1. 花瓣是否完全展开？→ 否 → 花蕾(class_id=2)
-2. 花瓣是否有变色/枯萎/脱落？或子房是否膨大？→ 是 → 已授粉(class_id=1)
-3. 花瓣全白且花蕊鲜黄？→ 是 → 未授粉(class_id=0)
-4. 无法确定时，选择最可能的状态并降低confidence
+## 三类判定标准（严格按此顺序判断）
 
-## 检测要求
-- 必须检测图片中每一朵可见的梨花，包括边缘和被部分遮挡的
-- 同一簇花中的每朵花必须单独标注，不能合并
-- 边界框必须紧贴花朵轮廓，不要包含过多背景
-- 对于被遮挡超过70%的花朵，可降低confidence但仍需标注
+### 步骤1：花是否开放？
+- 花瓣紧闭、未展开 → **class_id=2 花蕾**
+- 已展开 → 继续步骤2
 
-## 输出格式
-严格返回以下JSON格式，不要包含任何其他文字：
+### 步骤2：是否有授粉衰老迹象？
+检查以下信号（满足任一条即判为已授粉）：
+- 花瓣出现黄色/褐色斑点或卷曲枯萎
+- 花蕊颜色变深（深褐→黑色）
+- **子房（花心基部）明显膨大**
+→ 是 → **class_id=1 已授粉**
+→ 否 → 继续步骤3
 
-```json
+### 步骤3：是否为新鲜未授粉花？
+- 花瓣纯白完整展开
+- 花蕊鲜黄色、花粉饱满
+→ 是 → **class_id=0 未授粉**
+
+## 重要约束
+- 逐朵单独标注，不合并
+- 边界框紧贴花朵（稍微包含一点花萼也可以）
+- **必须根据实际看到的给出confidence，不得全部给相同值**
+  - 特征非常清晰：0.90-0.95
+  - 特征基本可见：0.75-0.89  
+  - 部分遮挡或模糊：0.50-0.74
+- 只返回JSON，不要其他文字"""
+
+USER_PROMPT = """请检测这张图片中所有可见的梨花。
+
+严格按JSON格式返回，每朵花标注：
+- bbox: [x, y, width, height] 归一化坐标 (0.0~1.0)
+- confidence: 根据实际可见度给出真实置信度
+- class_id: 0=未授粉 1=已授粉 2=花蕾
+- class_name: "unpollinated"/"pollinated"/"bud"
+
+只返回JSON，不要任何其他文字。"""
+
+# ============================================================
+# 混合检测提示词 - YOLO定位+AI分类
+# ============================================================
+HYBRID_PROMPT = """你是一位梨花授粉状态检测专家。图片中已经用边界框标记出了每一朵梨花的位置。
+请对每个边界框内的花朵根据以下标准准确判断授粉状态：
+
+## 判定标准
+- **0=未授粉**: 花瓣纯白完整，花蕊鲜黄饱满 → "unpollinated"
+- **1=已授粉**: 花瓣变色/枯萎/脱落，或子房明显膨大 → "pollinated"  
+- **2=花蕾**: 花瓣未展开的紧密花苞 → "bud"
+
+## 输出格式（只返回JSON）
 {
-    "detections": [
-        {
-            "bbox": [x, y, width, height],
-            "confidence": 0.95,
-            "class_id": 0,
-            "class_name": "unpollinated",
-            "reason": "花瓣纯白完整展开，花蕊鲜黄色"
-        }
-    ]
+  "classifications": [
+    {"box_index": 0, "class_id": 0, "class_name": "unpollinated", "confidence": 0.92, "reason": "花瓣纯白花蕊鲜黄"},
+    {"box_index": 1, "class_id": 1, "class_name": "pollinated", "confidence": 0.85, "reason": "花瓣泛黄柱头膨大"}
+  ]
 }
-```
 
-bbox使用归一化坐标（0.0~1.0）：
-- x: 边界框左上角x坐标 / 图片宽度
-- y: 边界框左上角y坐标 / 图片高度
-- width: 边界框宽度 / 图片宽度
-- height: 边界框高度 / 图片高度
+box_index 必须与输入中的顺序一一对应。只返回JSON。"""
 
-confidence取值规则：
-- 0.9~1.0：花朵完全可见，状态特征非常清晰
-- 0.7~0.89：花朵大部分可见，状态可判断但略有模糊
-- 0.5~0.69：花朵部分遮挡或状态特征不够清晰
-- 低于0.5：不标注
 
-如果图片中没有梨花，返回 {"detections": []}"""
-
-USER_PROMPT = """请仔细观察这张梨花图片，执行以下步骤：
-1. 扫描整张图片，找出每一朵可见的梨花（包括花蕾）
-2. 对每朵花，按决策流程判断其授粉状态类别
-3. 为每朵花标注紧贴轮廓的边界框
-4. 以JSON格式返回所有检测结果
-
-注意：同一簇中的每朵花必须单独标注，不要遗漏任何一朵。只返回JSON。"""
 
 
 class AIDetectionService:
@@ -309,10 +330,116 @@ class AIDetectionService:
                     "class_name_cn": CLASS_NAMES_CN.get(class_id, "未知"),
                 })
 
+            # NMS 去重：VL模型容易产生重叠框
+            detections = apply_nms(detections)
+
             return detections
 
         except Exception as e:
             raise RuntimeError(f"AI 检测失败: {str(e)}")
+
+    async def detect_with_yolo_boxes(
+        self,
+        image: np.ndarray,
+        yolo_boxes: List[Tuple[float, float, float, float]],
+        confidence_threshold: Optional[float] = None,
+    ) -> List[Dict[str, Any]]:
+        """
+        混合模式：使用 YOLO 的边界框，AI 负责分类验证
+        在图片上绘编号框，让 AI 对每个框判断类别
+        """
+        if not self.is_configured:
+            raise RuntimeError("AI 检测服务未配置")
+        if not self.supports_vision:
+            raise RuntimeError(f"当前提供商不支持图片识别")
+
+        if confidence_threshold is None:
+            confidence_threshold = CONFIDENCE_THRESHOLD
+
+        if not yolo_boxes:
+            return []
+
+        h, w = image.shape[:2]
+
+        # 在图片上绘制编号框
+        annotated = image.copy()
+        for i, (bx, by, bw_, bh_) in enumerate(yolo_boxes):
+            x1 = max(0, int(bx))
+            y1 = max(0, int(by))
+            x2 = min(w, int(bx + bw_))
+            y2 = min(h, int(by + bh_))
+            cv2.rectangle(annotated, (x1, y1), (x2, y2), (0, 255, 0), 2)
+            cv2.putText(annotated, str(i), (x1, y1 - 5),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 255, 0), 2)
+
+        _, buffer = cv2.imencode(".jpg", annotated, [cv2.IMWRITE_JPEG_QUALITY, 85])
+        image_base64 = base64.b64encode(buffer).decode("utf-8")
+
+        box_list = "\n".join(
+            f"框{i}: [{bx:.1f}, {by:.1f}, {bw_:.1f}, {bh_:.1f}]"
+            for i, (bx, by, bw_, bh_) in enumerate(yolo_boxes)
+        )
+
+        messages = [
+            {"role": "system", "content": HYBRID_PROMPT},
+            {
+                "role": "user",
+                "content": [
+                    {
+                        "type": "image_url",
+                        "image_url": {"url": f"data:image/jpeg;base64,{image_base64}"},
+                    },
+                    {
+                        "type": "text",
+                        "text": f"图片中有 {len(yolo_boxes)} 个边界框（已用数字标注），位置如下：\n{box_list}\n\n请对每个框内的花朵判断授粉状态，只返回JSON。",
+                    },
+                ],
+            },
+        ]
+
+        try:
+            headers = self._build_headers()
+            payload = self._build_chat_payload(messages=messages, temperature=0.0, max_tokens=2048)
+
+            async with httpx.AsyncClient(timeout=120.0) as client:
+                resp = await client.post(
+                    f"{self._api_base}/chat/completions",
+                    json=payload,
+                    headers=headers,
+                )
+
+            if resp.status_code != 200:
+                raise RuntimeError(f"AI API 返回错误 {resp.status_code}: {resp.text[:300]}")
+
+            data = resp.json()
+            content = data["choices"][0]["message"]["content"]
+            parsed = self._parse_json_response(content)
+
+            classifications = parsed.get("classifications", [])
+            class_map = {}
+            for cls in classifications:
+                idx = cls.get("box_index", -1)
+                if 0 <= idx < len(yolo_boxes):
+                    class_map[idx] = {
+                        "class_id": int(cls.get("class_id", 0)),
+                        "confidence": float(cls.get("confidence", 0.7)),
+                    }
+
+            detections = []
+            for i, (bx, by, bw_, bh_) in enumerate(yolo_boxes):
+                cls_info = class_map.get(i, {"class_id": 0, "confidence": 0.6})
+                detections.append({
+                    "bbox": [round(bx, 1), round(by, 1), round(bw_, 1), round(bh_, 1)],
+                    "confidence": round(cls_info["confidence"], 4),
+                    "class_id": cls_info["class_id"],
+                    "class_name": CLASSES.get(cls_info["class_id"], "unknown"),
+                    "class_name_cn": CLASS_NAMES_CN.get(cls_info["class_id"], "未知"),
+                })
+
+            return detections
+
+        except Exception as e:
+            raise RuntimeError(f"AI 混合检测失败: {str(e)}")
 
     async def detect_file(
         self,

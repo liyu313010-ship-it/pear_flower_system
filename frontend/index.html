@@ -1180,7 +1180,8 @@
                 renderDetectResultTable();
                 renderDetectStats();
                 const engineLabel = detectionEngine === 'ai' ? 'AI云端' : 'YOLO';
-                showToast(`${engineLabel}识别完成，共检测到 ${detectResults.length} 个目标`, 'success');
+                const modeInfo = result.detection_info ? ` (${result.detection_info})` : '';
+                showToast(`${engineLabel}识别完成${modeInfo}，共检测到 ${detectResults.length} 个目标`, 'success');
             };
             detectImageObj.src = URL.createObjectURL(detectFile);
         } catch (error) {

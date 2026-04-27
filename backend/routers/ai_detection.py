@@ -123,14 +123,19 @@ async def ai_detect_image(
     return response_data
 
 
-@router.post("/detect/{image_id}", summary="对已存在的图片进行 AI 检测")
+@router.post("/detect/{image_id}", summary="对已存在的图片进行 AI 检测（混合模式优先）")
 async def ai_detect_existing(
     image_id: str,
     confidence_threshold: Optional[float] = Query(None, description="置信度阈值"),
     draw_annotations: bool = Query(True, description="是否返回带标注的图片"),
+    mode: str = Query("auto", description="检测模式: auto(自动)/pure(纯AI)/hybrid(混合)"),
 ):
     """
-    对已上传的图片使用 AI 进行检测
+    对已上传的图片使用 AI 进行检测，支持以下模式：
+
+    - auto: 优先尝试混合模式（YOLO定位+AI分类），不行则回退到纯AI
+    - hybrid: 强制使用混合模式
+    - pure: 纯 AI 检测（AI负责定位+分类）
 
     可用于在标注页面中替代 YOLO 自动标注
     """
@@ -142,9 +147,44 @@ async def ai_detect_existing(
         raise HTTPException(status_code=404, detail="图片不存在")
 
     file_path, _ = result
+    image = cv2.imread(file_path)
+    if image is None:
+        raise HTTPException(status_code=400, detail="无法读取图片文件")
 
     try:
-        image, detections = await ai_detection_service.detect_file(file_path, confidence_threshold)
+        detections = []
+        mode_used = "pure"
+
+        # 混合模式：先用 YOLO 定位
+        if mode in ("auto", "hybrid"):
+            try:
+                from services.detection_service import detector
+                _, yolo_detections = detector.detect_file(file_path, confidence_threshold)
+                if yolo_detections:
+                    yolo_boxes = [
+                        (d["bbox"][0], d["bbox"][1], d["bbox"][2], d["bbox"][3])
+                        for d in yolo_detections
+                    ]
+                    detections = await ai_detection_service.detect_with_yolo_boxes(
+                        image, yolo_boxes, confidence_threshold
+                    )
+                    mode_used = "hybrid"
+            except Exception as e:
+                if mode == "hybrid":
+                    raise HTTPException(status_code=500, detail=f"混合检测失败: {str(e)}")
+
+        # 纯 AI 模式或混合模式未找到 YOLO 框时回退
+        if not detections and mode != "hybrid":
+            try:
+                _, detections = await ai_detection_service.detect_file(
+                    file_path, confidence_threshold
+                )
+                mode_used = "pure_ai"
+            except Exception as e:
+                raise HTTPException(status_code=500, detail=f"AI 检测失败: {str(e)}")
+
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"AI 检测失败: {str(e)}")
 
@@ -158,4 +198,10 @@ async def ai_detect_existing(
         except Exception:
             pass
 
-    return response
+    result_data = response.model_dump()
+    result_data["detection_mode"] = mode_used
+    if mode_used == "hybrid":
+        result_data["detection_info"] = "YOLO定位 + AI分类"
+    else:
+        result_data["detection_info"] = "AI 全检测"
+    return result_data
