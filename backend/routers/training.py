@@ -671,6 +671,53 @@ async def get_review_list(page: int = 1, page_size: int = 50):
     }
 
 
+@router.get("/review/stats", summary="获取审核统计信息")
+async def get_review_stats():
+    """获取审核进度统计"""
+    import json
+
+    if not REVIEW_IMAGE_DIR.exists():
+        return {"success": True, "total": 0, "pending": 0, "reviewed": 0, "approved": 0}
+
+    total_images = sum(
+        1 for f in REVIEW_IMAGE_DIR.iterdir()
+        if f.suffix.lower() in (".jpg", ".jpeg", ".png", ".bmp", ".webp")
+    )
+
+    status_file = REVIEW_IMAGE_DIR / ".review_status.json"
+    review_status = {}
+    if status_file.exists():
+        try:
+            review_status = json.loads(status_file.read_text(encoding="utf-8"))
+        except:
+            pass
+
+    pending = 0
+    reviewed = 0
+    approved = 0
+    for image_id, status in review_status.items():
+        s = status.get("status", "pending")
+        if s == "pending":
+            pending += 1
+        elif s == "reviewed":
+            reviewed += 1
+        elif s == "approved":
+            approved += 1
+
+    actual_pending = total_images - reviewed - approved
+    if actual_pending < 0:
+        actual_pending = 0
+
+    return {
+        "success": True,
+        "total": total_images,
+        "pending": actual_pending,
+        "reviewed": reviewed,
+        "approved": approved,
+        "progress": round((reviewed + approved) / total_images * 100, 1) if total_images > 0 else 0,
+    }
+
+
 @router.get("/review/{image_id}", summary="获取待审核图片及其 AI 标注")
 async def get_review_image(image_id: str):
     """
@@ -867,62 +914,6 @@ async def approve_all_review():
         "success": True,
         "message": f"已批量批准 {approved_count} 张图片",
         "approved_count": approved_count,
-    }
-
-
-@router.get("/review/stats", summary="获取审核统计信息")
-async def get_review_stats():
-    """
-    获取审核进度统计
-    """
-    import json
-
-    if not REVIEW_IMAGE_DIR.exists():
-        return {
-            "success": True,
-            "total": 0,
-            "pending": 0,
-            "reviewed": 0,
-            "approved": 0,
-        }
-
-    total_images = sum(
-        1 for f in REVIEW_IMAGE_DIR.iterdir()
-        if f.suffix.lower() in (".jpg", ".jpeg", ".png", ".bmp", ".webp")
-    )
-
-    status_file = REVIEW_IMAGE_DIR / ".review_status.json"
-    review_status = {}
-    if status_file.exists():
-        try:
-            review_status = json.loads(status_file.read_text(encoding="utf-8"))
-        except:
-            pass
-
-    pending = 0
-    reviewed = 0
-    approved = 0
-    for image_id, status in review_status.items():
-        s = status.get("status", "pending")
-        if s == "pending":
-            pending += 1
-        elif s == "reviewed":
-            reviewed += 1
-        elif s == "approved":
-            approved += 1
-
-    # 没有状态的算作 pending
-    actual_pending = total_images - reviewed - approved
-    if actual_pending < 0:
-        actual_pending = 0
-
-    return {
-        "success": True,
-        "total": total_images,
-        "pending": actual_pending,
-        "reviewed": reviewed,
-        "approved": approved,
-        "progress": round((reviewed + approved) / total_images * 100, 1) if total_images > 0 else 0,
     }
 
 

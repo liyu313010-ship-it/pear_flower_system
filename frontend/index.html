@@ -1032,7 +1032,7 @@
     /**
      * 导出标注
      */
-    async function exportAnnotations(imageIds) {
+    async function _exportAnnotationsApi(imageIds) {
         return request(`${API_BASE}/api/annotations/export`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -1043,7 +1043,7 @@
     /**
      * 导入标注
      */
-    async function importAnnotations(file) {
+    async function _importAnnotationsApi(file) {
         const formData = new FormData();
         formData.append('file', file);
         const response = await fetch(`${API_BASE}/api/annotations/import`, {
@@ -2544,7 +2544,7 @@
 
         try {
             const imageIds = annotationState.imageList.map(img => img.image_id);
-            const result = await exportAnnotations(imageIds);
+            const result = await _exportAnnotationsApi(imageIds);
 
             // 如果返回的是文件，下载它
             if (result instanceof Blob) {
@@ -2578,7 +2578,7 @@
         if (!file) return;
 
         try {
-            const result = await importAnnotations(file);
+            const result = await _importAnnotationsApi(file);
             showToast('标注导入成功', 'success');
             await loadImageList();
             if (annotationState.currentImageId) {
