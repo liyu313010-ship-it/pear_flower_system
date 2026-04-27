@@ -1713,6 +1713,7 @@
     async function loadImageList() {
         try {
             // 后端限制 page_size ≤ 100，大图片集需要分页加载
+            annotationState.imageList = [];  // 先清空避免重复叠加
             let allImages = [];
             let page = 1;
             while (true) {
@@ -1723,6 +1724,14 @@
                 if (allImages.length >= total || items.length < 100) break;
                 page++;
             }
+            // 按 image_id 去重
+            const seen = new Set();
+            allImages = allImages.filter(img => {
+                const id = img.image_id || img.id;
+                if (seen.has(id)) return false;
+                seen.add(id);
+                return true;
+            });
             annotationState.imageList = allImages;
             totalImageCount = allImages.length;
             renderImageViewer();
@@ -2190,9 +2199,12 @@
      */
     function getCanvasMousePos(e) {
         const rect = annoCanvas.getBoundingClientRect();
+        // Canvas 像素尺寸可能大于 CSS 显示尺寸（缩放后），需换算
+        const scaleX = annoCanvas.width / rect.width;
+        const scaleY = annoCanvas.height / rect.height;
         return {
-            x: e.clientX - rect.left,
-            y: e.clientY - rect.top
+            x: (e.clientX - rect.left) * scaleX,
+            y: (e.clientY - rect.top) * scaleY
         };
     }
 
@@ -2304,8 +2316,10 @@
         if (annotationState.isPanning) {
             const dx = e.clientX - annotationState.panStartX;
             const dy = e.clientY - annotationState.panStartY;
-            annotationState.canvasPanX = annotationState.panOrigX - dx;
-            annotationState.canvasPanY = annotationState.panOrigY - dy;
+            const rect = annoCanvas.getBoundingClientRect();
+            const ratio = annoCanvas.width / rect.width;
+            annotationState.canvasPanX = annotationState.panOrigX - dx * ratio;
+            annotationState.canvasPanY = annotationState.panOrigY - dy * ratio;
             renderAnnotationCanvas();
             return;
         }
@@ -2436,8 +2450,10 @@
         if (!annotationState.currentImageObj) return;
         e.preventDefault();
         const rect = annoCanvas.getBoundingClientRect();
-        const cx = e.clientX - rect.left;
-        const cy = e.clientY - rect.top;
+        const scaleX = annoCanvas.width / rect.width;
+        const scaleY = annoCanvas.height / rect.height;
+        const cx = (e.clientX - rect.left) * scaleX;
+        const cy = (e.clientY - rect.top) * scaleY;
         const delta = e.deltaY > 0 ? -0.15 : 0.15;
         const newZoom = Math.max(0.3, Math.min(5, annotationState.canvasZoom + delta));
         applyCanvasZoom(newZoom, cx, cy);
