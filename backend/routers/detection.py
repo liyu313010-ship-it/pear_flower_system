@@ -9,7 +9,7 @@ from typing import Optional
 
 import cv2
 import numpy as np
-from fastapi import APIRouter, UploadFile, File, HTTPException, Query, Form
+from fastapi import APIRouter, UploadFile, File, HTTPException, Query
 
 from services import image_service, detection_service
 from services.detection_service import detection_service as detector
@@ -27,8 +27,8 @@ router = APIRouter(prefix="/api/detection", tags=["自动检测"])
 @router.post("/detect", response_model=DetectionResponse, summary="对上传的图片进行自动检测")
 async def detect_uploaded_image(
     file: UploadFile = File(..., description="要检测的图片文件"),
-    confidence_threshold: Optional[float] = Form(None, description="置信度阈值"),
-    draw_annotations: bool = Form(True, description="是否返回带标注的图片")
+    confidence_threshold: Optional[float] = Query(None, description="置信度阈值"),
+    draw_annotations: bool = Query(True, description="是否返回带标注的图片")
 ):
     """
     对上传的图片进行自动检测
@@ -191,7 +191,7 @@ async def get_model_info():
 @router.post("/detect-image", summary="上传图片并检测，返回带标注的图片")
 async def detect_and_annotate(
     file: UploadFile = File(..., description="要检测的图片文件"),
-    confidence_threshold: Optional[float] = Form(None, description="置信度阈值"),
+    confidence_threshold: Optional[float] = Query(None, description="置信度阈值"),
 ):
     """
     上传图片并进行检测，直接返回带标注框的图片

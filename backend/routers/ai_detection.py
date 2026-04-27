@@ -8,7 +8,7 @@ from typing import Optional
 
 import cv2
 import numpy as np
-from fastapi import APIRouter, UploadFile, File, HTTPException, Query, Form
+from fastapi import APIRouter, UploadFile, File, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from services import image_service
@@ -81,7 +81,7 @@ async def test_ai_connection(req: Optional[AITestRequest] = None):
 @router.post("/detect", summary="上传图片进行 AI 检测")
 async def ai_detect_image(
     file: UploadFile = File(..., description="要检测的图片文件"),
-    confidence_threshold: Optional[float] = Form(None, description="置信度阈值"),
+    confidence_threshold: Optional[float] = Query(None, description="置信度阈值"),
 ):
     """
     上传梨花的图片，使用配置的 AI 视觉大模型进行检测

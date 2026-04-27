@@ -7,7 +7,7 @@ import os
 import shutil
 from typing import List, Optional
 
-from fastapi import APIRouter, HTTPException, UploadFile, File, Form
+from fastapi import APIRouter, HTTPException, UploadFile, File
 from fastapi.responses import FileResponse
 
 from services import image_service, annotation_service
@@ -15,6 +15,7 @@ from models import (
     AnnotationResponse,
     AnnotationData,
     AnnotationCreate,
+    AnnotationSaveRequest,
     ExportRequest,
     ImportResponse,
 )
@@ -52,9 +53,7 @@ async def get_annotations(image_id: str):
 @router.post("/{image_id}", response_model=AnnotationData, summary="保存/更新标注")
 async def save_annotations(
     image_id: str,
-    annotations: List[AnnotationCreate],
-    image_width: Optional[int] = Form(None, description="图片宽度"),
-    image_height: Optional[int] = Form(None, description="图片高度"),
+    req: AnnotationSaveRequest,
 ):
     """
     保存或更新图片的标注（支持批量）
@@ -69,14 +68,12 @@ async def save_annotations(
         raise HTTPException(status_code=404, detail="图片不存在")
 
     # 使用图片实际尺寸（如果未提供）
-    if image_width is None:
-        image_width = image_info["width"]
-    if image_height is None:
-        image_height = image_info["height"]
+    image_width = req.image_width if req.image_width is not None else image_info["width"]
+    image_height = req.image_height if req.image_height is not None else image_info["height"]
 
     # 转换标注数据
     annotations_data = []
-    for ann in annotations:
+    for ann in req.annotations:
         annotations_data.append(ann.model_dump())
 
     # 保存标注

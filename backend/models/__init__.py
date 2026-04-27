@@ -25,6 +25,13 @@ class AnnotationResponse(BaseModel):
     bbox: List[float] = Field(..., description="边界框")
 
 
+class AnnotationSaveRequest(BaseModel):
+    """保存标注的请求模型"""
+    annotations: List[AnnotationCreate] = Field(..., description="标注列表")
+    image_width: Optional[int] = Field(None, description="图片宽度（像素），为空则自动获取")
+    image_height: Optional[int] = Field(None, description="图片高度（像素），为空则自动获取")
+
+
 class AnnotationData(BaseModel):
     """单张图片的完整标注数据"""
     image_id: str = Field(..., description="图片ID")
