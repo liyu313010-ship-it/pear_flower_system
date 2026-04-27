@@ -66,54 +66,6 @@ async def get_image_list(
     return ImageListResponse(**result)
 
 
-@router.get("/{image_id}", response_model=ImageInfo, summary="获取图片详情")
-async def get_image_detail(image_id: str):
-    """
-    获取指定图片的详细信息
-
-    - 包含图片尺寸、文件大小、上传时间、标注数量等
-    """
-    info = image_service.get_image_detail(image_id)
-    if info is None:
-        raise HTTPException(status_code=404, detail="图片不存在")
-    return ImageInfo(**info)
-
-
-@router.delete("/{image_id}", summary="删除图片")
-async def delete_image(image_id: str):
-    """
-    删除指定图片
-
-    - 同时删除图片文件、元信息和关联的标注数据
-    """
-    success = image_service.delete_image(image_id)
-    if not success:
-        raise HTTPException(status_code=404, detail="图片不存在")
-    return {"message": "删除成功", "image_id": image_id}
-
-
-@router.get("/{image_id}/file", summary="获取图片文件")
-async def get_image_file(image_id: str):
-    """
-    获取图片文件
-
-    - 返回原始图片文件
-    """
-    result = image_service.get_image_file(image_id)
-    if result is None:
-        raise HTTPException(status_code=404, detail="图片不存在")
-
-    file_path, filename = result
-    if not os.path.exists(file_path):
-        raise HTTPException(status_code=404, detail="图片文件不存在")
-
-    return FileResponse(
-        path=file_path,
-        filename=filename,
-        media_type="image/jpeg"
-    )
-
-
 @router.post("/import-from-folder", summary="从文件夹批量导入图片")
 async def import_from_folder(
     folder: str = Query("raw", description="文件夹: raw 或 reserve"),
@@ -173,3 +125,51 @@ async def get_folder_stats():
         "raw_images": count_images(RAW_IMAGE_DIR),
         "reserve_images": count_images(RESERVE_IMAGE_DIR),
     }
+
+
+@router.get("/{image_id}", response_model=ImageInfo, summary="获取图片详情")
+async def get_image_detail(image_id: str):
+    """
+    获取指定图片的详细信息
+
+    - 包含图片尺寸、文件大小、上传时间、标注数量等
+    """
+    info = image_service.get_image_detail(image_id)
+    if info is None:
+        raise HTTPException(status_code=404, detail="图片不存在")
+    return ImageInfo(**info)
+
+
+@router.delete("/{image_id}", summary="删除图片")
+async def delete_image(image_id: str):
+    """
+    删除指定图片
+
+    - 同时删除图片文件、元信息和关联的标注数据
+    """
+    success = image_service.delete_image(image_id)
+    if not success:
+        raise HTTPException(status_code=404, detail="图片不存在")
+    return {"message": "删除成功", "image_id": image_id}
+
+
+@router.get("/{image_id}/file", summary="获取图片文件")
+async def get_image_file(image_id: str):
+    """
+    获取图片文件
+
+    - 返回原始图片文件
+    """
+    result = image_service.get_image_file(image_id)
+    if result is None:
+        raise HTTPException(status_code=404, detail="图片不存在")
+
+    file_path, filename = result
+    if not os.path.exists(file_path):
+        raise HTTPException(status_code=404, detail="图片文件不存在")
+
+    return FileResponse(
+        path=file_path,
+        filename=filename,
+        media_type="image/jpeg"
+    )
