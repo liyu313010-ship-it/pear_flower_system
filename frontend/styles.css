@@ -605,6 +605,7 @@ body {
     justify-content: space-between;
     align-items: center;
     padding: 4px 0;
+    position: relative;
 }
 
 .viewer-counter {
@@ -617,6 +618,55 @@ body {
     font-size: 12px;
     color: #059669;
     font-weight: 500;
+}
+
+.viewer-counter {
+    cursor: pointer;
+    user-select: none;
+    transition: color 0.15s;
+}
+
+.viewer-counter:hover {
+    color: var(--color-primary);
+}
+
+/* ---- 跳转菜单 ---- */
+.jump-menu {
+    position: absolute;
+    bottom: 100%;
+    left: 0;
+    display: flex;
+    gap: 6px;
+    padding: 8px;
+    background: var(--color-bg-card);
+    border: 1px solid var(--color-border);
+    border-radius: 8px;
+    box-shadow: 0 4px 16px rgba(0,0,0,0.12);
+    z-index: 20;
+}
+
+.jump-input {
+    width: 100px;
+    padding: 6px 10px;
+    border: 1px solid var(--color-border);
+    border-radius: 6px;
+    font-size: 14px;
+    text-align: center;
+}
+
+.jump-btn {
+    padding: 6px 14px;
+    border: none;
+    border-radius: 6px;
+    background: var(--color-primary);
+    color: #fff;
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.jump-btn:hover {
+    opacity: 0.85;
 }
 
 /* ============================================

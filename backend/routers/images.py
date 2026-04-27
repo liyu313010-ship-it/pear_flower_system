@@ -11,7 +11,7 @@ from fastapi.responses import FileResponse
 
 from services import image_service
 from models import ImageInfo, ImageListResponse
-from config import RAW_IMAGE_DIR, RESERVE_IMAGE_DIR
+from config import RAW_IMAGE_DIR, RESERVE_IMAGE_DIR, UPLOAD_DIR
 
 router = APIRouter(prefix="/api/images", tags=["图片管理"])
 
@@ -124,6 +124,57 @@ async def get_folder_stats():
     return {
         "raw_images": count_images(RAW_IMAGE_DIR),
         "reserve_images": count_images(RESERVE_IMAGE_DIR),
+    }
+
+
+@router.post("/deduplicate", summary="清理重复图片（按原始文件名去重，保留最新）")
+async def deduplicate_images():
+    """
+    按原始 filename 去重，同一个文件名只保留最新上传的那张
+    """
+    import json
+
+    # 收集所有图片，按 filename 分组
+    by_name = {}
+    for info_file in UPLOAD_DIR.glob("*.json"):
+        try:
+            info = json.loads(info_file.read_text(encoding="utf-8"))
+            fname = info.get("filename", "")
+            iid = info.get("image_id", "")
+            sf = info.get("stored_filename", "")
+            if not fname or not iid:
+                continue
+            by_name.setdefault(fname, []).append({
+                "image_id": iid, "stored_filename": sf,
+                "upload_time": info.get("upload_time", ""),
+                "json_path": info_file
+            })
+        except:
+            continue
+
+    removed = 0
+    kept = 0
+    for fname, items in by_name.items():
+        if len(items) <= 1:
+            kept += 1
+            continue
+        # 保留最新（按 upload_time 排序）
+        items.sort(key=lambda x: x["upload_time"], reverse=True)
+        for dup in items[1:]:
+            # 删除 JSON 元数据
+            dup["json_path"].unlink(missing_ok=True)
+            # 删除图片文件
+            img_path = UPLOAD_DIR / dup["stored_filename"]
+            img_path.unlink(missing_ok=True)
+            removed += 1
+        kept += 1
+
+    return {
+        "success": True,
+        "message": f"去重完成：保留 {kept} 张，删除 {removed} 张重复图片",
+        "before": kept + removed,
+        "after": kept,
+        "removed": removed,
     }
 
 

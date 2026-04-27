@@ -561,6 +561,9 @@
                             <button type="button" class="btn btn-secondary btn-sm" onclick="importFromFolder('reserve')" title="从 backend/training/reserve/images/ 导入">
                                 &#128451; 从备用导入
                             </button>
+                            <button type="button" class="btn btn-danger btn-sm" onclick="deduplicateImages()" title="按文件名去重" style="display:none;" id="dedupBtn">
+                                &#128260; 清理重复
+                            </button>
                             <button type="button" class="btn btn-blue btn-sm" onclick="batchAutoAnnotate()">
                                 &#9889; 全部自动标注
                             </button>
@@ -597,7 +600,11 @@
                                 <button type="button" class="viewer-nav-btn" id="viewerNextBtn" onclick="navigateImage(1)" title="下一张 (→)">&#8250;</button>
                             </div>
                             <div class="viewer-footer">
-                                <span class="viewer-counter" id="viewerCounter">第 0/0 张</span>
+                                <span class="viewer-counter" id="viewerCounter" title="点击跳转到指定图片" onclick="toggleJumpMenu(event)">第 0/0 张 ▾</span>
+                                <div class="jump-menu" id="jumpMenu" style="display:none;">
+                                    <input type="number" class="jump-input" id="jumpInput" min="1" placeholder="输入序号" onkeydown="if(event.key==='Enter')jumpToImage()">
+                                    <button type="button" class="jump-btn" onclick="jumpToImage()">跳转</button>
+                                </div>
                                 <span class="viewer-progress" id="viewerProgress"></span>
                             </div>
                         </div>
@@ -1761,7 +1768,7 @@
             if (badge) badge.style.display = 'none';
             prevBtn.disabled = true;
             nextBtn.disabled = true;
-            counter.textContent = '第 0/0 张';
+            counter.textContent = '第 0/0 张 ▾';
             if (progress) progress.textContent = '';
             return;
         }
@@ -1804,8 +1811,10 @@
         nextBtn.disabled = idx >= annotationState.imageList.length - 1;
 
         // 计数器
-        counter.textContent = `第 ${idx + 1}/${annotationState.imageList.length} 张`;
+        counter.textContent = `第 ${idx + 1}/${annotationState.imageList.length} 张 ▾`;
         progress.textContent = `✅ ${annotatedCount} 已标注`;
+
+        checkDedupBtn();
 
         // 自动选中当前图片进行标注
         if (annotationState.currentImageId !== cur.image_id) {
@@ -1855,10 +1864,69 @@
             showToast(data.message, 'success');
             await loadImageList();
             await loadFolderStats();
-        } catch (e) {
-            showToast('导入失败: ' + e.message, 'error');
+            checkDedupBtn();
+        } catch (e) { showToast('导入失败: ' + e.message, 'error'); }
+    }
+
+    async function deduplicateImages() {
+        if (!confirm('将按文件名去重，删除重复图片（保留最新一张），确定吗？')) return;
+        try {
+            const res = await fetch(`${API_BASE}/api/images/deduplicate`, { method: 'POST' });
+            const data = await res.json();
+            showToast(data.message, 'success');
+            await loadImageList();
+            checkDedupBtn();
+        } catch (e) { showToast('去重失败: ' + e.message, 'error'); }
+    }
+
+    function checkDedupBtn() {
+        const btn = document.getElementById('dedupBtn');
+        const total = annotationState.imageList.length;
+        // Check for duplicates by filename
+        const names = annotationState.imageList.map(i => i.filename || '').filter(Boolean);
+        const unique = new Set(names);
+        const hasDupes = unique.size < names.length;
+        if (btn) {
+            btn.style.display = hasDupes ? '' : 'none';
+            if (hasDupes) btn.textContent = `清理重复 (${names.length - unique.size}张)`;
         }
     }
+
+    function toggleJumpMenu(e) {
+        e.stopPropagation();
+        const menu = document.getElementById('jumpMenu');
+        const input = document.getElementById('jumpInput');
+        const total = annotationState.imageList.length;
+        if (!total) return;
+        menu.style.display = menu.style.display === 'none' ? 'flex' : 'none';
+        if (menu.style.display === 'flex') {
+            input.max = total;
+            input.placeholder = `1-${total}`;
+            input.focus();
+        }
+    }
+
+    function jumpToImage() {
+        const input = document.getElementById('jumpInput');
+        const num = parseInt(input.value);
+        const total = annotationState.imageList.length;
+        if (isNaN(num) || num < 1 || num > total) {
+            showToast(`请输入 1-${total} 之间的数字`, 'info');
+            return;
+        }
+        document.getElementById('jumpMenu').style.display = 'none';
+        annotationState.currentImageIndex = num - 1;
+        renderImageViewer();
+    }
+
+    // 点击其他地方关闭跳转菜单
+    document.addEventListener('click', function (e) {
+        const menu = document.getElementById('jumpMenu');
+        const counter = document.getElementById('viewerCounter');
+        if (menu && menu.style.display !== 'none' && !menu.contains(e.target) && e.target !== counter) {
+            menu.style.display = 'none';
+        }
+    });
 
     /**
      * 加载文件夹统计
