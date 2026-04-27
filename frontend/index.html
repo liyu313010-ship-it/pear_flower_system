@@ -2761,7 +2761,11 @@
 
     function startPipelinePolling() {
         if (pipelinePollInterval) return;
-        pipelinePollInterval = setInterval(loadPipelineStatus, 3000);
+        loadPipelineInfo();
+        pipelinePollInterval = setInterval(() => {
+            loadPipelineStatus();
+            loadPipelineInfo();
+        }, 3000);
     }
 
     function stopPipelinePolling() {
