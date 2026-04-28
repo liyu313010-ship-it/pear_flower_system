@@ -4,7 +4,7 @@
 """
 
 import os
-from typing import List, Optional
+from typing import List
 
 from fastapi import APIRouter, UploadFile, File, HTTPException, Query
 from fastapi.responses import FileResponse
@@ -69,7 +69,6 @@ async def get_image_list(
 @router.post("/import-from-folder", summary="从文件夹批量导入图片")
 async def import_from_folder(
     folder: str = Query("raw", description="文件夹: raw 或 reserve"),
-    auto_label: bool = Query(False, description="导入后是否立即用YOLO自动标注")
 ):
     """
     从 raw/images/ 或 reserve/images/ 目录批量导入图片到系统图库
@@ -78,10 +77,6 @@ async def import_from_folder(
     - 然后点这个接口一键导入到系统
     - 导入后的图片会出现在标注页面
     """
-    import shutil
-    import json
-    from pathlib import Path
-
     source_dir = RAW_IMAGE_DIR if folder == "raw" else RESERVE_IMAGE_DIR
     if not source_dir.exists():
         return {"success": True, "message": f"目录 {source_dir} 不存在，已自动创建", "imported": 0}
@@ -99,7 +94,7 @@ async def import_from_folder(
     for img_path in image_files:
         try:
             file_bytes = img_path.read_bytes()
-            info = image_service.upload_image(file_bytes, img_path.name)
+            image_service.upload_image(file_bytes, img_path.name)
             imported += 1
         except Exception as e:
             errors.append(f"{img_path.name}: {str(e)}")

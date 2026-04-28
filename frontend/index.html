@@ -550,7 +550,7 @@
                 <!-- 左栏 - 图片列表 -->
                 <div class="image-panel">
                     <div class="card">
-                        <div class="card-title">图片列表 <span id="folderStats" style="font-size:12px;color:#94a3b8;font-weight:400;margin-left:8px;"></span></div>
+                        <div class="card-title">图片列表 <span id="folderStats" class="folder-stats"></span></div>
                         <div class="image-panel-actions">
                             <button type="button" class="btn btn-primary btn-sm" onclick="batchUploadImages()">
                                 &#128228; 上传
@@ -561,7 +561,7 @@
                             <button type="button" class="btn btn-secondary btn-sm" onclick="importFromFolder('reserve')" title="从 backend/training/reserve/images/ 导入">
                                 &#128451; 从备用导入
                             </button>
-                            <button type="button" class="btn btn-danger btn-sm" onclick="deduplicateImages()" title="按文件名去重" style="display:none;" id="dedupBtn">
+                            <button type="button" class="btn btn-danger btn-sm" onclick="deduplicateImages()" title="按文件名去重" id="dedupBtn">
                                 &#128260; 清理重复
                             </button>
                             <button type="button" class="btn btn-blue btn-sm" onclick="batchAutoAnnotate()">
@@ -590,12 +590,12 @@
                             <div class="viewer-main">
                                 <button type="button" class="viewer-nav-btn" id="viewerPrevBtn" onclick="navigateImage(-1)" title="上一张 (←)">&#8249;</button>
                                 <div class="viewer-image-wrap">
-                                    <img id="viewerImage" src="" alt="选择图片" style="display:none;">
+                                    <img id="viewerImage" src="" alt="选择图片">
                                     <div class="empty-state" id="viewerEmpty">
                                         <div class="icon">🖼</div>
                                         <div class="text">暂无图片，请上传或导入</div>
                                     </div>
-                                    <div class="viewer-badge" id="viewerBadge" style="display:none;"></div>
+                                    <div class="viewer-badge" id="viewerBadge"></div>
                                 </div>
                                 <button type="button" class="viewer-nav-btn" id="viewerNextBtn" onclick="navigateImage(1)" title="下一张 (→)">&#8250;</button>
                             </div>
@@ -605,12 +605,12 @@
                                     <input type="number" class="viewer-jump-input" id="viewerJumpInput" min="1" placeholder="序号" onkeydown="if(event.key==='Enter')viewerJumpTo()">
                                     <button type="button" class="viewer-jump-btn" onclick="viewerJumpTo()">跳转</button>
                                 </div>
-                                <div class="jump-menu" id="jumpMenu" style="display:none;">
+                                <div class="jump-menu" id="jumpMenu">
                                     <input type="number" class="jump-input" id="jumpInput" min="1" placeholder="输入序号" onkeydown="if(event.key==='Enter')jumpToImage()">
                                     <button type="button" class="jump-btn" onclick="jumpToImage()">跳转</button>
                                 </div>
                                 <span class="viewer-progress" id="viewerProgress" onclick="toggleFilterMenu(event)" title="筛选标注状态"></span>
-                                <div class="filter-menu" id="filterMenu" style="display:none;">
+                                <div class="filter-menu" id="filterMenu">
                                     <div class="filter-option" onclick="applyFilter('all')">📋 全部图片</div>
                                     <div class="filter-option" onclick="applyFilter('unannotated')">⭕ 仅未标注</div>
                                     <div class="filter-option" onclick="applyFilter('annotated')">✅ 仅已标注</div>
@@ -652,23 +652,23 @@
                         <label class="label-auto-save">
                             <input type="checkbox" id="autoSaveCheckbox" checked> 自动保存
                         </label>
-                        <span id="trainingCountBadge" style="margin-left:auto;font-size:12px;color:#475569;background:#f1f5f9;padding:4px 10px;border-radius:20px;display:none;">训练集: --</span>
+                        <span id="trainingCountBadge" class="training-count-badge">训练集: --</span>
                     </div>
 
                     <!-- 分类提示面板 -->
                     <details class="classify-hint" id="classifyHint">
                         <summary>📖 如何分辨三种梨花状态？</summary>
                         <div class="hint-body">
-                            <div class="hint-row" style="border-left:4px solid #ef4444;background:#fef2f2;">
-                                <span class="dot dot-0" style="display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:6px;"></span>
+                            <div class="hint-row hint-row-red">
+                                <span class="dot dot-0 hint-dot"></span>
                                 <strong>未授粉 (0)</strong>：花瓣<em>纯白</em>完整展开，花蕊<em>鲜黄色</em>饱满，子房未膨大
                             </div>
-                            <div class="hint-row" style="border-left:4px solid #22c55e;background:#f0fdf4;">
-                                <span class="dot dot-1" style="display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:6px;"></span>
+                            <div class="hint-row hint-row-green">
+                                <span class="dot dot-1 hint-dot"></span>
                                 <strong>已授粉 (1)</strong>：花瓣<em>泛黄/褐斑/枯萎</em>，花蕊变深，<em>子房明显膨大</em>
                             </div>
-                            <div class="hint-row" style="border-left:4px solid #f59e0b;background:#fffbeb;">
-                                <span class="dot dot-2" style="display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:6px;"></span>
+                            <div class="hint-row hint-row-orange">
+                                <span class="dot dot-2 hint-dot"></span>
                                 <strong>花蕾 (2)</strong>：花瓣<em>未展开</em>，紧密闭合的椭圆形花苞，明显小于开放花朵
                             </div>
                         </div>
@@ -677,7 +677,7 @@
                     <!-- Canvas 标注编辑区 -->
                     <div class="annotation-canvas-container" id="annotationCanvasContainer">
                         <canvas id="annotationCanvas"></canvas>
-                        <div class="zoom-badge" id="zoomBadge" style="display:none;">100%</div>
+                        <div class="zoom-badge" id="zoomBadge">100%</div>
                         <div class="loading-overlay" id="annotationLoading">
                             <div class="spinner"></div>
                             <div class="loading-text">正在加载...</div>
@@ -1926,7 +1926,7 @@
         const unique = new Set(names);
         const hasDupes = unique.size < names.length;
         if (btn) {
-            btn.style.display = hasDupes ? '' : 'none';
+            btn.style.display = hasDupes ? 'inline-flex' : 'none';
             if (hasDupes) btn.textContent = `清理重复 (${names.length - unique.size}张)`;
         }
     }
@@ -2206,7 +2206,7 @@
         if (badge) {
             const pct = Math.round(annotationState.canvasZoom * 100);
             badge.textContent = pct + '%';
-            badge.style.display = pct === 100 ? 'none' : '';
+            badge.style.display = pct === 100 ? 'none' : 'block';
         }
     }
 
@@ -2850,7 +2850,7 @@
             const count = info.data_overview?.manual_annotated ?? 0;
             const badge = document.getElementById('trainingCountBadge');
             if (badge) {
-                badge.style.display = '';
+                badge.style.display = 'inline-flex';
                 badge.textContent = `训练集: ${count} 张`;
             }
         } catch (e) {
@@ -2912,7 +2912,7 @@
             // 更新训练集数量显示
             const badge = document.getElementById('trainingCountBadge');
             if (badge && data.training_image_count !== undefined) {
-                badge.style.display = '';
+                badge.style.display = 'inline-flex';
                 badge.textContent = `训练集: ${data.training_image_count} 张`;
             }
             // 标记当前图片为已保存

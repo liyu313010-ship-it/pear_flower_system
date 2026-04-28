@@ -1247,6 +1247,43 @@ body {
     text-underline-offset: 2px;
 }
 
+.hint-row-red { border-left: 4px solid #ef4444; background: #fef2f2; }
+.hint-row-green { border-left: 4px solid #22c55e; background: #f0fdf4; }
+.hint-row-orange { border-left: 4px solid #f59e0b; background: #fffbeb; }
+
+.hint-dot {
+    display: inline-block;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    margin-right: 6px;
+}
+
+/* ---- 训练集计数徽章 ---- */
+.training-count-badge {
+    margin-left: auto;
+    font-size: 12px;
+    color: #475569;
+    background: #f1f5f9;
+    padding: 4px 10px;
+    border-radius: 20px;
+    display: none;
+}
+
+/* ---- 默认隐藏（JS动态切换，使用显式display值） ---- */
+#jumpMenu { display: none; }
+#filterMenu { display: none; }
+#dedupBtn { display: none; }
+#zoomBadge { display: none; }
+
+/* ---- 文件夹统计标签 ---- */
+.folder-stats {
+    font-size: 12px;
+    color: #94a3b8;
+    font-weight: 400;
+    margin-left: 8px;
+}
+
 .card-purple-border {
     border-left: 4px solid #8b5cf6;
 }
