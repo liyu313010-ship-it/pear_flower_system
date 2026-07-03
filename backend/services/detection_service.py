@@ -4,15 +4,18 @@ YOLOv11 检测服务 - 使用 ultralytics YOLOv11 进行目标检测
 """
 
 import os
-from typing import List, Dict, Any, Optional
+from typing import Any, Dict, List, Optional
 
-import cv2
-import numpy as np
-
-from config import (
-    MODEL_PATH, CONFIDENCE_THRESHOLD, IMAGE_SIZE,
-    CLASSES, CLASS_NAMES_CN, CLASS_COLORS, MODEL_DIR,
+import cv2  # type: ignore
+import numpy as np  # type: ignore
+from config import (  # type: ignore
+    CLASS_NAMES_CN,
+    CONFIDENCE_THRESHOLD,
+    IMAGE_SIZE,
     INITIAL_MODEL_PATH,
+    MODEL_DIR,
+    MODEL_PATH,
+    PER_CLASS_CONFIDENCE_THRESHOLD,
 )
 
 
@@ -28,7 +31,7 @@ class DetectionService:
         if self.model is not None:
             return
 
-        from ultralytics import YOLO
+        from ultralytics import YOLO  # type: ignore
 
         custom_model = MODEL_DIR / "best.pt"
         if custom_model.exists():
@@ -43,17 +46,19 @@ class DetectionService:
             print(f"[信息] 正在加载模型: {self.model_path}")
         else:
             print(f"[警告] 模型文件 {self.model_path} 不存在")
-            print(f"[警告] 将使用 yolov11n.pt 预训练模型（不能识别梨花）")
-            print(f"[警告] 请使用标注工具标注数据后，运行 train.py 训练梨花专用模型")
-            self.model_path = "yolo11n.pt"
+            print("[警告] 将使用 yolo11n.pt 预训练模型（不能识别梨花）")
+            print("[警告] 请使用标注工具标注数据后，运行 train.py 训练梨花专用模型")
+            from config import MODEL_WEIGHTS_DIR  # type: ignore
+
+            self.model_path = str(MODEL_WEIGHTS_DIR / "yolo11n.pt")
 
         try:
             self.model = YOLO(self.model_path)
             print(f"[信息] 模型加载完成: {self.model_path}")
             if self.is_custom_model:
-                print(f"[信息] ✅ 已加载梨花专用模型，可识别: 花苞、开花未授粉、已授粉")
+                print("[信息] ✅ 已加载梨花专用模型，重点检测: 未授粉 > 花蕾 > 已授粉")
             else:
-                print(f"[信息] ⚠️ 当前为预训练模型，请训练梨花专用模型以获得准确识别")
+                print("[信息] ⚠️ 当前为预训练模型，请训练梨花专用模型以获得准确识别")
         except Exception as e:
             print(f"[错误] 模型加载失败: {e}")
             raise
@@ -70,7 +75,7 @@ class DetectionService:
             "model_loaded": self.model is not None,
             "model_path": self.model_path,
             "is_custom_model": self.is_custom_model,
-            "model_classes": dict(self.model.names) if self.model else {},
+            "model_classes": dict(getattr(self.model, "names", {})) if self.model else {},
             "can_detect_pear": self.is_custom_model,
             "model_quality": model_quality,
             "quality_detail": quality_detail,
@@ -78,8 +83,9 @@ class DetectionService:
 
     def _check_model_quality(self) -> tuple:
         try:
-            from config import MODEL_TRAINED_DIR, MODEL_DIR
             import csv
+
+            from config import MODEL_TRAINED_DIR  # type: ignore
 
             results_csv = None
             for subdir in ["initial_model", "pear_final"]:
@@ -91,7 +97,7 @@ class DetectionService:
             if results_csv is None:
                 return ("unknown", "未找到训练结果文件")
 
-            with open(results_csv, "r") as f:
+            with open(str(results_csv), "r") as f:
                 reader = csv.DictReader(f)
                 rows = list(reader)
 
@@ -104,11 +110,11 @@ class DetectionService:
             epochs_trained = len(rows)
 
             if map50 > 0.5:
-                return ("good", f"mAP50={map50:.3f}, 训练{epochs_trained}轮, 模型质量良好")
+                return ("good", f"mAP50={map50:.3f}, mAP50-95={map50_95:.3f}, 训练{epochs_trained}轮, 模型质量良好")
             elif map50 > 0.1:
-                return ("fair", f"mAP50={map50:.3f}, 训练{epochs_trained}轮, 模型可用但精度一般，建议增加标注数据重新训练")
+                return ("fair", f"mAP50={map50:.3f}, mAP50-95={map50_95:.3f}, 训练{epochs_trained}轮, 模型可用但精度一般，建议增加标注数据重新训练")
             else:
-                return ("poor", f"mAP50={map50:.3f}, 训练{epochs_trained}轮, 模型精度极低，请增加标注数据后重新训练")
+                return ("poor", f"mAP50={map50:.3f}, mAP50-95={map50_95:.3f}, 训练{epochs_trained}轮, 模型精度极低，请增加标注数据后重新训练")
         except Exception as e:
             return ("unknown", f"无法检测模型质量: {str(e)}")
 
@@ -135,7 +141,11 @@ class DetectionService:
             confidence_threshold = CONFIDENCE_THRESHOLD
 
         # 执行推理
-        results = self.model(
+        model = self.model
+        if model is None:
+            raise RuntimeError("模型由于某种原因未能加载")
+
+        results = model(
             image,
             conf=confidence_threshold,
             imgsz=IMAGE_SIZE,
@@ -163,14 +173,20 @@ class DetectionService:
 
                 # 获取类别
                 class_id = int(box.cls[0].cpu().numpy())
-                class_name = self.model.names.get(class_id, f"class_{class_id}")
+
+                # 按类别使用不同置信度阈值：未授粉/花蕾宽松，已授粉严格
+                class_threshold = PER_CLASS_CONFIDENCE_THRESHOLD.get(class_id, confidence_threshold)
+                if confidence < class_threshold:
+                    continue
+
+                class_name = getattr(self.model, "names", {}).get(class_id, f"class_{class_id}")
 
                 # 如果是自定义模型，添加中文名称
                 class_name_cn = CLASS_NAMES_CN.get(class_id, class_name)
 
                 detections.append({
                     "bbox": [float(x), float(y), float(w), float(h)],
-                    "confidence": round(confidence, 4),
+                    "confidence": round(confidence, 4),  # type: ignore
                     "class_id": class_id,
                     "class_name": class_name,
                     "class_name_cn": class_name_cn,

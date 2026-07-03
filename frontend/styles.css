@@ -253,6 +253,7 @@ body {
     white-space: nowrap;
     line-height: 1.4;
     letter-spacing: -0.01em;
+    -webkit-user-select: none;
     user-select: none;
 }
 
@@ -337,6 +338,28 @@ body {
 
 .btn-danger:hover:not(:disabled) {
     background: #b91c1c;
+    transform: translateY(-1px);
+    box-shadow: var(--shadow-md);
+}
+
+.btn-blue {
+    background: var(--color-info);
+    color: #fff;
+}
+
+.btn-blue:hover:not(:disabled) {
+    background: #1d4ed8;
+    transform: translateY(-1px);
+    box-shadow: var(--shadow-md);
+}
+
+.btn-green {
+    background: var(--color-success);
+    color: #fff;
+}
+
+.btn-green:hover:not(:disabled) {
+    background: #047857;
     transform: translateY(-1px);
     box-shadow: var(--shadow-md);
 }
@@ -622,6 +645,7 @@ body {
 
 .viewer-counter {
     cursor: pointer;
+    -webkit-user-select: none;
     user-select: none;
     transition: color 0.15s;
 }
@@ -706,6 +730,7 @@ body {
 /* ---- 筛选菜单 ---- */
 .viewer-progress {
     cursor: pointer;
+    -webkit-user-select: none;
     user-select: none;
     position: relative;
 }
@@ -838,18 +863,18 @@ body {
 }
 
 .annotation-tag.tag-unpollinated {
-    background: var(--color-success-light);
-    color: #065f46;
+    background: var(--color-error-light);
+    color: #991b1b;
 }
 
 .annotation-tag.tag-pollinated {
-    background: var(--color-warning-light);
-    color: #92400e;
+    background: var(--color-info-light);
+    color: #1e40af;
 }
 
 .annotation-tag.tag-bud {
-    background: var(--color-info-light);
-    color: #1e40af;
+    background: var(--color-warning-light);
+    color: #92400e;
 }
 
 /* ============================================
@@ -1217,6 +1242,7 @@ body {
     font-weight: 600;
     color: var(--color-text);
     cursor: pointer;
+    -webkit-user-select: none;
     user-select: none;
     transition: background 0.15s;
 }
@@ -1248,8 +1274,9 @@ body {
 }
 
 .hint-row-red { border-left: 4px solid #ef4444; background: #fef2f2; }
-.hint-row-green { border-left: 4px solid #22c55e; background: #f0fdf4; }
+.hint-row-blue { border-left: 4px solid #3b82f6; background: #eff6ff; }
 .hint-row-orange { border-left: 4px solid #f59e0b; background: #fffbeb; }
+.hint-row-green { border-left: 4px solid #3b82f6; background: #eff6ff; }
 
 .hint-dot {
     display: inline-block;
@@ -1588,4 +1615,98 @@ body {
 
 .annotation-item:hover {
     background: var(--color-border-light);
+}
+
+/* ---- Pipeline 统计卡片 ---- */
+.pipeline-info-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+}
+
+.pipeline-divider {
+    margin: 12px 0;
+    border: none;
+    border-top: 1px solid var(--color-border);
+}
+
+.pipeline-stats-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr 1fr;
+    gap: 12px;
+    text-align: center;
+}
+
+.pipeline-stat-card {
+    background: #f3f4f6;
+    padding: 12px;
+    border-radius: 8px;
+}
+
+.pipeline-stat-value {
+    font-size: 24px;
+    font-weight: 700;
+}
+
+.pipeline-stat-label {
+    color: #555;
+}
+
+.pipeline-stat-card.stat-success {
+    background: #d1fae5;
+}
+
+.pipeline-stat-card.stat-success .pipeline-stat-value {
+    color: transparent;
+}
+
+.pipeline-stat-card.stat-success .pipeline-stat-label {
+    color: #059669;
+}
+
+.pipeline-stat-card.stat-info {
+    background: #dbeafe;
+}
+
+.pipeline-stat-card.stat-info .pipeline-stat-value {
+    color: transparent;
+}
+
+.pipeline-stat-card.stat-info .pipeline-stat-label {
+    color: #2563eb;
+}
+
+.pipeline-stat-card.stat-error {
+    background: #fee2e2;
+}
+
+.pipeline-stat-card.stat-error .pipeline-stat-value {
+    color: transparent;
+}
+
+.pipeline-stat-card.stat-error .pipeline-stat-label {
+    color: #dc2626;
+}
+
+/* ---- 上传结果提示 ---- */
+.msg-error {
+    color: #dc2626;
+}
+
+.msg-muted {
+    color: #555;
+}
+
+.msg-success {
+    color: #059669;
+}
+
+/* ---- 分类徽章 (JS动态) ---- */
+.stat-dot {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    margin-right: 4px;
+    vertical-align: middle;
 }

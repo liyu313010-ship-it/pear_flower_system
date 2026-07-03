@@ -6,11 +6,16 @@
 
 import os
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Dict, Optional
+
+from dotenv import load_dotenv
 
 # ========== 路径配置 ==========
 # 项目根目录
 BASE_DIR = Path(__file__).resolve().parent
+PROJECT_DIR = BASE_DIR.parent
+FRONTEND_DIR = PROJECT_DIR / "frontend"
+load_dotenv(PROJECT_DIR / ".env")
 
 # 数据目录
 DATA_DIR = BASE_DIR / "data"
@@ -33,6 +38,8 @@ TEMP_IMAGE_DIR = TRAIN_DIR / "temp" / "images"       # 临时训练图片
 TEMP_LABEL_DIR = TRAIN_DIR / "temp" / "labels"       # 临时训练标签
 DATASET_YAML = TRAIN_DIR / "dataset.yaml"            # 最终数据集配置
 TEMP_DATASET_YAML = TRAIN_DIR / "temp_dataset.yaml"  # 临时数据集配置
+JOB_DIR = TRAIN_DIR / ".jobs"                        # 持久化训练任务与日志
+PIPELINE_STATUS_FILE = JOB_DIR / "pipeline_status.json"
 
 # 模型目录
 MODEL_DIR = BASE_DIR / "models"            # 模型存储目录
@@ -47,12 +54,21 @@ if _CUSTOM_MODEL.exists():
 elif INITIAL_MODEL_PATH.exists():
     DEFAULT_MODEL_PATH = str(INITIAL_MODEL_PATH)
 else:
-    DEFAULT_MODEL_PATH = "yolo11n.pt"
+    DEFAULT_MODEL_PATH = str(MODEL_WEIGHTS_DIR / "yolo11n.pt")
 
-MODEL_PATH = os.getenv("MODEL_PATH", DEFAULT_MODEL_PATH)
+MODEL_PATH = os.getenv("MODEL_PATH") or DEFAULT_MODEL_PATH
 
-CONFIDENCE_THRESHOLD = float(os.getenv("CONFIDENCE_THRESHOLD", "0.25"))
+CONFIDENCE_THRESHOLD = float(os.getenv("CONFIDENCE_THRESHOLD", "0.15"))
 IMAGE_SIZE = 640
+
+# 按类别优先级配置 — 未授粉(0)最高优先、花蕾(2)次之、已授粉(1)最低
+CLASS_PRIORITY = [0, 2, 1]
+
+PER_CLASS_CONFIDENCE_THRESHOLD = {
+    0: float(os.getenv("CONF_UNPOLLINATED", "0.10")),   # 未授粉：低阈值，宁可多检不漏检
+    1: float(os.getenv("CONF_POLLINATED", "0.35")),      # 已授粉：高阈值，降低误报
+    2: float(os.getenv("CONF_BUD", "0.15")),             # 花蕾：中等阈值
+}
 
 # ========== 统一类别定义（整合 pear_detection 标准）==========
 # 0: 未授粉(unpollinated), 1: 已授粉(pollinated), 2: 花蕾(bud)
@@ -71,17 +87,18 @@ CLASS_NAMES_CN = {
 CLASS_NAME_TO_ID = {v: k for k, v in CLASSES.items()}
 
 # BGR格式（用于 OpenCV 绘制）
+# 颜色按优先级：未授粉=红(最醒目), 花蕾=橙(次醒目), 已授粉=蓝(低调)
 CLASS_COLORS = {
-    0: (0, 0, 255),       # 红色 - 未授粉
-    1: (0, 255, 0),       # 绿色 - 已授粉
-    2: (255, 165, 0),     # 橙色 - 花蕾
+    0: (0, 0, 255),       # 红色 - 未授粉（最高优先）
+    1: (255, 100, 0),     # 深蓝/青色 - 已授粉（低优先，不醒目）
+    2: (0, 165, 255),     # 橙色 - 花蕾（次优先）
 }
 
 # HEX格式（用于前端）
 CLASS_COLORS_HEX = {
-    0: "#ff0000",   # 红色 - 未授粉
-    1: "#00ff00",   # 绿色 - 已授粉
-    2: "#ffa500",   # 橙色 - 花蕾
+    0: "#ff0000",   # 红色 - 未授粉（最高优先）
+    1: "#0064ff",   # 蓝色 - 已授粉（低优先，不醒目）
+    2: "#ffa500",   # 橙色 - 花蕾（次优先）
 }
 
 NUM_CLASSES = 3
@@ -89,13 +106,14 @@ NUM_CLASSES = 3
 # ========== 训练配置 ==========
 TRAIN_CONFIG = {
     "epochs": 100,
-    "batch_size": 16,
+    "batch_size": 2,
     "image_size": 640,
     "learning_rate": 0.01,
     "patience": 20,
-    "device": "0",
+    # auto 会优先使用 CUDA；没有可用显卡时安全回退到 CPU。
+    "device": os.getenv("TRAIN_DEVICE", "auto"),
     "workers": 0,
-    "pretrained": "yolo11n.pt",
+    "pretrained": str(MODEL_WEIGHTS_DIR / "yolo11n.pt"),
 }
 
 # 训练流水线配置
@@ -104,19 +122,28 @@ PIPELINE_CONFIG = {
     "val_ratio": 0.2,
     "test_ratio": 0.1,
     "random_seed": 42,
-    "auto_label_confidence": 0.35,
+    "auto_label_confidence": 0.20,
     "initial_epochs": 100,
     "final_epochs": 200,
-    "initial_batch": 8,
-    "final_batch": 16,
+    "initial_batch": int(os.getenv("INITIAL_TRAIN_BATCH", "8")),
+    "final_batch": int(os.getenv("FINAL_TRAIN_BATCH", "16")),
 }
-
-# ========== CORS 配置 ==========
-CORS_ORIGINS = ["*"]
 
 # ========== 分页配置 ==========
 DEFAULT_PAGE_SIZE = 20
 MAX_PAGE_SIZE = 100
+
+# ========== 服务与上传安全配置 ==========
+SERVER_HOST = os.getenv("SERVER_HOST", "127.0.0.1")
+SERVER_PORT = int(os.getenv("SERVER_PORT", "8000"))
+SERVER_RELOAD = os.getenv("SERVER_RELOAD", "false").lower() in {"1", "true", "yes", "on"}
+OPEN_BROWSER = os.getenv("OPEN_BROWSER", "false").lower() in {"1", "true", "yes", "on"}
+API_TOKEN = os.getenv("PEAR_API_TOKEN", "").strip()
+MAX_UPLOAD_BYTES = int(os.getenv("MAX_UPLOAD_BYTES", str(20 * 1024 * 1024)))
+MAX_BATCH_FILES = int(os.getenv("MAX_BATCH_FILES", "100"))
+MAX_ARCHIVE_BYTES = int(os.getenv("MAX_ARCHIVE_BYTES", str(50 * 1024 * 1024)))
+MAX_ARCHIVE_ENTRIES = int(os.getenv("MAX_ARCHIVE_ENTRIES", "2000"))
+MAX_IMAGE_PIXELS = int(os.getenv("MAX_IMAGE_PIXELS", "40000000"))
 
 # ========== 支持的图片格式 ==========
 ALLOWED_IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".bmp", ".webp"}
@@ -145,7 +172,7 @@ AI_API_CONFIG = {
     },
     "current_provider": "qwen",
     "api_keys": {
-        "qwen": "sk-ca9436b7f89a4b589b610a178523cd63",
+        "qwen": os.getenv("DASHSCOPE_API_KEY", ""),
     },
 }
 

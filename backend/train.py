@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 梨花授粉状态检测模型训练脚本
-使用 YOLOv11 训练梨花三状态（花苞/开花未授粉/已授粉）检测模型
+使用 YOLOv11 训练梨花三状态（未授粉/花蕾/已授粉）检测模型
 
 使用方法：
     1. 先用 Web 标注工具标注足够多的梨花图片（建议至少100张，每张标注所有梨花）
@@ -13,19 +13,25 @@
     python train.py --epochs 150 --batch_size 8 --device cpu
 """
 
-import sys
-import json
-import shutil
-import random
 import argparse
+import json
+import random
+import shutil
+import sys
 from pathlib import Path
+from typing import Any, Dict, List
 
 # 添加项目根目录到路径
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from config import (
-    ANNOTATION_DIR, UPLOAD_DIR, TRAIN_DIR, MODEL_DIR,
-    CLASSES, TRAIN_CONFIG
+from config import (  # type: ignore
+    ANNOTATION_DIR,
+    CLASS_PRIORITY,
+    CLASSES,
+    MODEL_DIR,
+    TRAIN_CONFIG,
+    TRAIN_DIR,
+    UPLOAD_DIR,
 )
 
 
@@ -56,8 +62,8 @@ def prepare_dataset(train_ratio=0.8):
     print(f"[信息] 找到 {len(annotation_files)} 个标注文件")
 
     # 统计各类别数量
-    class_counts = {0: 0, 1: 0, 2: 0}
-    valid_annotations = []
+    class_counts: Dict[int, int] = {0: 0, 1: 0, 2: 0}
+    valid_annotations: List[Dict[str, Any]] = []
 
     for ann_file in annotation_files:
         try:
@@ -94,7 +100,7 @@ def prepare_dataset(train_ratio=0.8):
             for ann in annotations:
                 class_id = ann.get("class_id", -1)
                 if class_id in class_counts:
-                    class_counts[class_id] += 1
+                    class_counts[class_id] += 1  # type: ignore
 
         except (json.JSONDecodeError, KeyError) as e:
             print(f"[警告] 跳过损坏的标注文件 {ann_file}: {e}")
@@ -105,10 +111,12 @@ def prepare_dataset(train_ratio=0.8):
         return None
 
     print(f"[信息] 有效标注: {len(valid_annotations)} 张图片")
-    print(f"[信息] 类别统计:")
-    for class_id, count in class_counts.items():
+    print("[信息] 类别统计（按优先级排序）:")
+    for class_id in CLASS_PRIORITY:
+        count = class_counts.get(class_id, 0)
         class_name = CLASSES.get(class_id, f"class_{class_id}")
-        print(f"       {class_name} ({class_id}): {count} 个")
+        priority_label = {0: "★★★ 最高", 2: "★★☆ 次高", 1: "★☆☆ 最低"}.get(class_id, "")
+        print(f"       {class_name} ({class_id}): {count} 个 {priority_label}")
 
     # 检查数据量是否足够
     total_annotations = sum(class_counts.values())
@@ -119,10 +127,10 @@ def prepare_dataset(train_ratio=0.8):
     # 随机打乱并划分训练集/验证集
     random.shuffle(valid_annotations)
     split_idx = int(len(valid_annotations) * train_ratio)
-    train_data = valid_annotations[:split_idx]
-    val_data = valid_annotations[split_idx:]
+    train_data = valid_annotations[:split_idx]  # type: ignore
+    val_data = valid_annotations[split_idx:]  # type: ignore
 
-    print(f"\n[信息] 数据集划分:")
+    print("\n[信息] 数据集划分:")
     print(f"       训练集: {len(train_data)} 张图片")
     print(f"       验证集: {len(val_data)} 张图片")
 
@@ -192,14 +200,14 @@ nc: 3
 
 # 类别名称
 names:
-  0: bud
-  1: flower
-  2: pollinated
 """
+    for class_id, class_name in CLASSES.items():
+        yaml_content += f"  {class_id}: {class_name}\n"
+
     with open(yaml_path, "w", encoding="utf-8") as f:
         f.write(yaml_content)
 
-    print(f"\n[信息] 数据集准备完成!")
+    print("\n[信息] 数据集准备完成!")
     print(f"[信息] 配置文件: {yaml_path}")
     print(f"[信息] 训练图片: {TRAIN_DIR / 'train' / 'images'}")
     print(f"[信息] 验证图片: {TRAIN_DIR / 'val' / 'images'}")
@@ -223,7 +231,12 @@ def train_model(yaml_path, epochs, batch_size, image_size, device, patience):
     print("  梨花授粉状态检测模型 - 开始训练")
     print("=" * 60)
 
-    from ultralytics import YOLO
+    from services.runtime_service import resolve_training_device
+    from ultralytics import YOLO  # type: ignore
+
+    device = resolve_training_device(device)
+    if device == "cpu":
+        batch_size = min(batch_size, 2)
 
     # 使用 YOLOv11n 作为预训练基础模型
     pretrained = TRAIN_CONFIG["pretrained"]
@@ -233,6 +246,7 @@ def train_model(yaml_path, epochs, batch_size, image_size, device, patience):
     print(f"[信息] 图像尺寸: {image_size}")
     print(f"[信息] 训练设备: {device}")
     print(f"[信息] 早停耐心: {patience}")
+    print("[信息] 类别优先级: 未授粉(0) > 花蕾(2) > 已授粉(1)")
     print()
 
     # 加载预训练模型
@@ -257,9 +271,10 @@ def train_model(yaml_path, epochs, batch_size, image_size, device, patience):
         weight_decay=0.0005,
         warmup_epochs=3,
         warmup_momentum=0.8,
-        box=7.5,       # 边界框损失权重
-        cls=0.5,       # 分类损失权重
+        box=6.5,       # 边界框损失权重（略降，增加分类权重占比）
+        cls=0.8,       # 分类损失权重（提升，强化类别区分能力）
         dfl=1.5,       # 分布焦点损失权重
+        amp=device != "cpu",
         save=True,
         save_period=10,  # 每10轮保存一次
         plots=True,     # 生成训练曲线图
@@ -274,9 +289,9 @@ def train_model(yaml_path, epochs, batch_size, image_size, device, patience):
         target = MODEL_DIR / "best.pt"
         shutil.copy2(best_model, target)
         print(f"\n[信息] ✅ 训练完成！最佳模型已保存到: {target}")
-        print(f"[信息] 重启后端服务即可使用新模型进行梨花识别")
+        print("[信息] 重启后端服务即可使用新模型进行梨花识别")
     else:
-        print(f"\n[警告] 未找到最佳模型文件")
+        print("\n[警告] 未找到最佳模型文件")
 
     # 复制 last 模型作为备份
     last_model = train_result_dir / "weights" / "last.pt"

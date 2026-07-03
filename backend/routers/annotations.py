@@ -5,20 +5,19 @@
 
 import os
 import shutil
-from typing import List, Optional
+from pathlib import Path
 
-from fastapi import APIRouter, HTTPException, UploadFile, File
+from config import MAX_ARCHIVE_BYTES
+from fastapi import APIRouter, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse
-
-from services import image_service, annotation_service
-from models import (
-    AnnotationResponse,
+from schemas import (
     AnnotationData,
-    AnnotationCreate,
     AnnotationSaveRequest,
     ExportRequest,
     ImportResponse,
 )
+from services import annotation_service, image_service
+from utils.upload_security import read_upload_limited, safe_filename, validate_zip_archive
 
 router = APIRouter(prefix="/api/annotations", tags=["标注管理"])
 
@@ -150,15 +149,17 @@ async def import_annotations(
     import tempfile
     temp_dir = tempfile.mkdtemp()
     try:
-        temp_zip_path = os.path.join(temp_dir, file.filename or "import.zip")
+        temp_zip_path = os.path.join(temp_dir, safe_filename(file.filename or "import.zip"))
         with open(temp_zip_path, "wb") as f:
-            content = await file.read()
+            content = await read_upload_limited(file, MAX_ARCHIVE_BYTES)
             f.write(content)
+        validate_zip_archive(Path(temp_zip_path))
 
         # 构建图片映射（图片ID -> (image_id, width, height)）
         image_mapping = {}
-        from config import UPLOAD_DIR
         import json
+
+        from config import UPLOAD_DIR
 
         for info_file in UPLOAD_DIR.glob("*.json"):
             try:
@@ -227,10 +228,11 @@ async def import_voc_annotations(
     import tempfile as tmpfile_mod
     temp_dir = tmpfile_mod.mkdtemp()
     try:
-        temp_zip_path = os.path.join(temp_dir, file.filename or "voc_import.zip")
+        temp_zip_path = os.path.join(temp_dir, safe_filename(file.filename or "voc_import.zip"))
         with open(temp_zip_path, "wb") as f:
-            content = await file.read()
+            content = await read_upload_limited(file, MAX_ARCHIVE_BYTES)
             f.write(content)
+        validate_zip_archive(Path(temp_zip_path))
 
         image_mapping = annotation_service.get_image_filename_map()
 

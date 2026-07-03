@@ -4,20 +4,20 @@
 """
 
 import json
-import uuid
 import os
-import zipfile
-import tempfile
+import uuid
 import xml.etree.ElementTree as ET
-from typing import List, Dict, Any, Optional
+import zipfile
 from pathlib import Path
+from typing import Any, Dict, List, Optional
 
-from config import ANNOTATION_DIR, EXPORT_DIR, CLASSES, CLASS_NAME_TO_ID, UPLOAD_DIR
+from config import ANNOTATION_DIR, CLASS_NAME_TO_ID, CLASSES, EXPORT_DIR, UPLOAD_DIR
+from utils.upload_security import safe_filename
 
 
 def _get_annotation_path(image_id: str) -> Path:
     """获取标注文件路径"""
-    return ANNOTATION_DIR / f"{image_id}.json"
+    return ANNOTATION_DIR / f"{safe_filename(image_id)}.json"
 
 
 def _generate_annotation_id() -> str:

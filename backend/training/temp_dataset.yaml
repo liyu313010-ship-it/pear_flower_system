@@ -1,9 +1,0 @@
-path: D:\pear_flower_system\backend\training\temp
-train: images/train
-val: images/val
-
-nc: 3
-names:
-  0: unpollinated
-  1: pollinated
-  2: bud

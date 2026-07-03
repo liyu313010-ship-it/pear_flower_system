@@ -11,7 +11,6 @@ build/
 .env
 *.pt
 !backend/models/weights/yolo11n.pt
-!backend/yolo11n.pt
 
 backend/data/uploads/
 backend/data/annotations/
@@ -24,6 +23,14 @@ backend/training/raw/labels/
 backend/training/images/
 backend/training/labels/
 backend/training/temp/
+backend/training/review/
+backend/training/.jobs/
+backend/training/dataset.yaml
+backend/training/temp_dataset.yaml
+backend/training/dataset_manifest.json
+backend/training/.dataset_groups.json
+backend/training/.dataset-staging-*/
+backend/training/.*.backup-*/
 
 backend/models/best.pt
 backend/models/last.pt
@@ -31,5 +38,7 @@ backend/models/trained/
 
 .trae/
 .vscode/
+.pytest_cache/
+.ruff_cache/
 *.log
 *.cache

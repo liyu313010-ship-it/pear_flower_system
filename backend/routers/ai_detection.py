@@ -8,13 +8,14 @@ from typing import Optional
 
 import cv2
 import numpy as np
-from fastapi import APIRouter, UploadFile, File, HTTPException, Query
+from fastapi import APIRouter, File, HTTPException, Query, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
-
+from schemas import DetectionResponse, DetectionResult
 from services import image_service
 from services.ai_detection_service import ai_detection_service
 from utils.drawing import draw_and_encode
-from models import DetectionResult, DetectionResponse
+from utils.upload_security import read_upload_limited
 
 router = APIRouter(prefix="/api/ai-detection", tags=["AI云端检测"])
 
@@ -91,7 +92,10 @@ async def ai_detect_image(
     if not ai_detection_service.is_configured:
         raise HTTPException(status_code=400, detail="AI 检测服务未配置，请先调用 /api/ai-detection/configure 设置 API Key")
 
-    file_bytes = await file.read()
+    try:
+        file_bytes = await read_upload_limited(file)
+    except ValueError as exc:
+        raise HTTPException(status_code=413, detail=str(exc))
     if not file_bytes:
         raise HTTPException(status_code=400, detail="上传的文件为空")
 
@@ -115,7 +119,7 @@ async def ai_detect_image(
 
     if detections:
         try:
-            annotated_b64 = draw_and_encode(image, detections)
+            annotated_b64 = await run_in_threadpool(draw_and_encode, image, detections)
             response_data["annotated_image"] = f"data:image/jpeg;base64,{annotated_b64}"
         except Exception:
             pass
@@ -159,8 +163,8 @@ async def ai_detect_existing(
         if mode in ("auto", "hybrid"):
             try:
                 from services.detection_service import detection_service as yolo_service
-                yolo_service.load_model()
-                _, yolo_detections = yolo_service.detect_file(file_path, confidence_threshold)
+                await run_in_threadpool(yolo_service.load_model)
+                _, yolo_detections = await run_in_threadpool(yolo_service.detect_file, file_path, confidence_threshold)
                 if yolo_detections:
                     yolo_boxes = [
                         (d["bbox"][0], d["bbox"][1], d["bbox"][2], d["bbox"][3])
@@ -194,7 +198,7 @@ async def ai_detect_existing(
 
     if draw_annotations and detections:
         try:
-            annotated_b64 = draw_and_encode(image, detections)
+            annotated_b64 = await run_in_threadpool(draw_and_encode, image, detections)
             response.annotated_image = f"data:image/jpeg;base64,{annotated_b64}"
         except Exception:
             pass

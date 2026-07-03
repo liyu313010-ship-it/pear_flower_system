@@ -4,12 +4,19 @@
 """
 
 import base64
+from typing import Any, Dict, List
+
 import cv2
 import numpy as np
-from typing import List, Dict, Any, Optional
+from config import CLASS_COLORS, CLASS_NAMES_CN, CLASSES
 from PIL import Image, ImageDraw, ImageFont
 
-from config import CLASS_COLORS, CLASS_NAMES_CN, CLASSES
+# 按优先级配置线宽：未授粉最粗(最高优先)、花蕾次之、已授粉最细
+CLASS_LINE_WIDTH = {
+    0: 3,   # 未授粉 — 最醒目
+    2: 2,   # 花蕾 — 中等
+    1: 1,   # 已授粉 — 最细
+}
 
 
 def _get_chinese_font(size=18):
@@ -65,8 +72,11 @@ def draw_detections(
         # 获取该类别的颜色
         color = CLASS_COLORS.get(class_id, (255, 255, 255))
 
+        # 按优先级使用不同线宽：未授粉最粗、花蕾中等、已授粉最细
+        actual_line_width = CLASS_LINE_WIDTH.get(class_id, line_width)
+
         # 绘制边界框
-        cv2.rectangle(annotated_image, (x, y), (x + w, y + h), color, line_width)
+        cv2.rectangle(annotated_image, (x, y), (x + w, y + h), color, actual_line_width)
 
         # 使用 PIL 绘制中文标签
         label = f"{class_name} {confidence:.0%}"

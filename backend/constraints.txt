@@ -1,0 +1,14 @@
+# 2026-06-29 在本项目虚拟环境验证的直接依赖版本。
+fastapi==0.136.1
+uvicorn==0.46.0
+python-multipart==0.0.27
+pydantic==2.13.3
+ultralytics==8.4.43
+opencv-python-headless==4.13.0.92
+numpy==2.4.4
+pillow==12.2.0
+torch==2.11.0
+torchvision==0.26.0
+tqdm==4.67.3
+httpx==0.28.1
+python-dotenv==1.1.1

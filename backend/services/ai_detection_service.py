@@ -5,20 +5,24 @@ AI 视觉大模型检测服务
 支持混合模式：YOLO 定位 + AI 分类验证
 """
 
-import os
-import json
 import base64
+import json
+import os
 import re
-from typing import Dict, List, Optional, Any, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
-import httpx
 import cv2
+import httpx
 import numpy as np
-
 from config import (
-    CLASSES, CLASS_NAMES_CN, CLASS_NAME_TO_ID,
-    CONFIDENCE_THRESHOLD, AI_API_CONFIG,
+    AI_API_CONFIG,
+    CLASS_NAME_TO_ID,
+    CLASS_NAMES_CN,
+    CLASSES,
+    CONFIDENCE_THRESHOLD,
+    PER_CLASS_CONFIDENCE_THRESHOLD,
 )
+
 
 # ============================================================
 # NMS (非极大值抑制)
@@ -62,35 +66,48 @@ def apply_nms(detections: List[Dict], iou_threshold: float = 0.45) -> List[Dict]
 # ============================================================
 DETECTION_PROMPT = """你是一位梨花授粉状态检测专家。请逐朵检测图片中的梨花，为每朵花标注边界框并准确判断授粉状态。
 
-## 三类判定标准（严格按此顺序判断）
+## 检测优先级（重要！）
+- **最高优先检测 未授粉 (class_id=0)**：目标是不漏检任何一朵未授粉花
+- **次优先检测 花蕾 (class_id=2)**：花瓣未展开的紧密花苞
+- **最后判别 已授粉 (class_id=1)**：仅在特征非常明确时才标注
 
-### 步骤1：花是否开放？
-- 花瓣紧闭、未展开 → **class_id=2 花蕾**
-- 已展开 → 继续步骤2
+## 三类判定标准
 
-### 步骤2：是否有授粉衰老迹象？
-检查以下信号（满足任一条即判为已授粉）：
-- 花瓣出现黄色/褐色斑点或卷曲枯萎
-- 花蕊颜色变深（深褐→黑色）
-- **子房（花心基部）明显膨大**
-→ 是 → **class_id=1 已授粉**
-→ 否 → 继续步骤3
-
-### 步骤3：是否为新鲜未授粉花？
-- 花瓣纯白完整展开
+### 步骤1：先判断是否为新鲜花朵（未授粉）- 优先检出
+- 花瓣纯白、完整展开
 - 花蕊鲜黄色、花粉饱满
-→ 是 → **class_id=0 未授粉**
+- 子房（花心基部）未膨大
+→ 只要基本符合 → **class_id=0 未授粉**（宁可多检，不要漏检）
+
+### 步骤2：判断是否为花蕾
+- 花瓣紧闭、未展开
+- 明显小于开放花朵的椭圆形花苞
+→ **class_id=2 花蕾**
+
+### 步骤3：最后判断是否为已授粉 - 仅明确时标注
+检查以下信号（需同时满足多条才判为已授粉）：
+- 花瓣出现明显黄色/褐色斑点或卷曲枯萎
+- 花蕊颜色明显变深（深褐→黑色）
+- **子房（花心基部）明显膨大**
+→ 仅在明确符合多条时 → **class_id=1 已授粉**
+→ 不确定时 → **默认归为 class_id=0 未授粉**
 
 ## 重要约束
 - 逐朵单独标注，不合并
 - 边界框紧贴花朵（稍微包含一点花萼也可以）
 - **必须根据实际看到的给出confidence，不得全部给相同值**
   - 特征非常清晰：0.90-0.95
-  - 特征基本可见：0.75-0.89  
+  - 特征基本可见：0.75-0.89
   - 部分遮挡或模糊：0.50-0.74
+- 如果一朵花难以判别，默认归为"未授粉"而非"已授粉"
 - 只返回JSON，不要其他文字"""
 
 USER_PROMPT = """请检测这张图片中所有可见的梨花。
+
+## 优先级要求
+1. **优先检出所有未授粉花朵** (class_id=0)：不漏检
+2. **其次检出所有花蕾** (class_id=2)
+3. **最后标注已授粉** (class_id=1)：仅特征明确时才标注
 
 严格按JSON格式返回，每朵花标注：
 - bbox: [x, y, width, height] 归一化坐标 (0.0~1.0)
@@ -98,6 +115,7 @@ USER_PROMPT = """请检测这张图片中所有可见的梨花。
 - class_id: 0=未授粉 1=已授粉 2=花蕾
 - class_name: "unpollinated"/"pollinated"/"bud"
 
+无法确定类别时，默认归为 class_id=0 (未授粉)。
 只返回JSON，不要任何其他文字。"""
 
 # ============================================================
@@ -106,9 +124,14 @@ USER_PROMPT = """请检测这张图片中所有可见的梨花。
 HYBRID_PROMPT = """你是一位梨花授粉状态检测专家。图片中已经用边界框标记出了每一朵梨花的位置。
 请对每个边界框内的花朵根据以下标准准确判断授粉状态：
 
+## 优先级（重要！）
+- 优先识别未授粉花朵和不遗漏花蕾
+- 已授粉仅在有明确衰老特征时才标注
+- 不确定时默认归为未授粉
+
 ## 判定标准
-- **0=未授粉**: 花瓣纯白完整，花蕊鲜黄饱满 → "unpollinated"
-- **1=已授粉**: 花瓣变色/枯萎/脱落，或子房明显膨大 → "pollinated"  
+- **0=未授粉**: 花瓣纯白完整，花蕊鲜黄饱满 → "unpollinated"（默认类别）
+- **1=已授粉**: 花瓣明显变色/枯萎/脱落，或子房明显膨大 → "pollinated"（仅明确时标注）
 - **2=花蕾**: 花瓣未展开的紧密花苞 → "bud"
 
 ## 输出格式（只返回JSON）
@@ -310,7 +333,10 @@ class AIDetectionService:
                     class_id = CLASS_NAME_TO_ID.get(det.get("class_name", ""), 0)
 
                 confidence = float(det.get("confidence", 0.5))
-                if confidence < confidence_threshold:
+
+                # 按类别使用不同置信度阈值：未授粉/花蕾宽松，已授粉严格
+                class_threshold = PER_CLASS_CONFIDENCE_THRESHOLD.get(class_id, confidence_threshold)
+                if confidence < class_threshold:
                     continue
 
                 h, w = image.shape[:2]
@@ -351,7 +377,7 @@ class AIDetectionService:
         if not self.is_configured:
             raise RuntimeError("AI 检测服务未配置")
         if not self.supports_vision:
-            raise RuntimeError(f"当前提供商不支持图片识别")
+            raise RuntimeError("当前提供商不支持图片识别")
 
         if confidence_threshold is None:
             confidence_threshold = CONFIDENCE_THRESHOLD
@@ -498,7 +524,7 @@ class AIDetectionService:
 
 ai_detection_service = AIDetectionService()
 
-current_provider = AI_API_CONFIG.get("current_provider", "deepseek")
+current_provider = AI_API_CONFIG.get("current_provider", "qwen")
 api_keys = AI_API_CONFIG.get("api_keys", {})
 if current_provider in api_keys and api_keys[current_provider]:
     provider_info = AI_API_CONFIG["providers"].get(current_provider, {})

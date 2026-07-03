@@ -6,12 +6,12 @@
 import os
 from typing import List
 
-from fastapi import APIRouter, UploadFile, File, HTTPException, Query
+from config import MAX_BATCH_FILES, RAW_IMAGE_DIR, RESERVE_IMAGE_DIR, UPLOAD_DIR
+from fastapi import APIRouter, File, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse
-
+from schemas import ImageInfo, ImageListResponse
 from services import image_service
-from models import ImageInfo, ImageListResponse
-from config import RAW_IMAGE_DIR, RESERVE_IMAGE_DIR, UPLOAD_DIR
+from utils.upload_security import read_upload_limited, safe_filename
 
 router = APIRouter(prefix="/api/images", tags=["图片管理"])
 
@@ -24,20 +24,24 @@ async def upload_images(files: List[UploadFile] = File(..., description="图片�
     - 支持的格式: jpg, jpeg, png, bmp, webp
     - 返回上传成功的图片信息列表
     """
+    if len(files) > MAX_BATCH_FILES:
+        raise HTTPException(status_code=413, detail=f"单次最多上传 {MAX_BATCH_FILES} 个文件")
     results = []
     errors = []
+    hash_index = image_service.get_content_hash_index()
 
     for file in files:
         try:
             # 读取文件内容
-            file_bytes = await file.read()
+            filename = safe_filename(file.filename)
+            file_bytes = await read_upload_limited(file)
 
             if not file_bytes:
                 errors.append(f"文件 {file.filename} 为空")
                 continue
 
             # 上传图片
-            info = image_service.upload_image(file_bytes, file.filename)
+            info = image_service.upload_image(file_bytes, filename, source="upload", hash_index=hash_index)
             results.append(ImageInfo(**info))
 
         except ValueError as e:
@@ -72,7 +76,7 @@ async def import_from_folder(
 ):
     """
     从 raw/images/ 或 reserve/images/ 目录批量导入图片到系统图库
-    
+
     - 把图片直接放到 training/raw/images/ 或 training/reserve/images/
     - 然后点这个接口一键导入到系统
     - 导入后的图片会出现在标注页面
@@ -90,19 +94,45 @@ async def import_from_folder(
         return {"success": True, "message": f"{source_dir} 中没有图片文件", "imported": 0}
 
     imported = 0
+    skipped = 0
     errors = []
+    hash_index = image_service.get_content_hash_index()
+    source_records = {}
+    if folder == "reserve":
+        manifest_path = source_dir.parent / "open_image_sources.json"
+        if manifest_path.is_file():
+            try:
+                import json
+
+                rows = json.loads(manifest_path.read_text(encoding="utf-8"))
+                source_records = {row.get("filename"): row for row in rows}
+            except (OSError, json.JSONDecodeError):
+                source_records = {}
     for img_path in image_files:
         try:
             file_bytes = img_path.read_bytes()
-            image_service.upload_image(file_bytes, img_path.name)
-            imported += 1
+            record = source_records.get(img_path.name, {})
+            info = image_service.upload_image(
+                file_bytes,
+                img_path.name,
+                source=folder,
+                source_group_id=record.get("group_id"),
+                source_url=record.get("source_page"),
+                source_license=record.get("license"),
+                hash_index=hash_index,
+            )
+            if info.get("already_exists"):
+                skipped += 1
+            else:
+                imported += 1
         except Exception as e:
             errors.append(f"{img_path.name}: {str(e)}")
 
     return {
         "success": True,
-        "message": f"从 {source_dir.name}/ 导入了 {imported} 张图片",
+        "message": f"从 {source_dir.name}/ 新导入 {imported} 张，跳过已有 {skipped} 张",
         "imported": imported,
+        "skipped": skipped,
         "total_found": len(image_files),
         "errors": errors[:10] if errors else [],
     }
@@ -116,9 +146,32 @@ async def get_folder_stats():
             return 0
         return sum(1 for f in d.iterdir()
                    if f.suffix.lower() in (".jpg", ".jpeg", ".png", ".bmp", ".webp"))
+    imported_names = set()
+    for info_path in UPLOAD_DIR.glob("*.json"):
+        try:
+            import json
+
+            info = json.loads(info_path.read_text(encoding="utf-8"))
+            if info.get("filename"):
+                imported_names.add(info["filename"])
+        except (OSError, json.JSONDecodeError):
+            continue
+
+    def pending_count(directory):
+        if not directory.exists():
+            return 0
+        return sum(
+            1 for path in directory.iterdir()
+            if path.is_file()
+            and path.suffix.lower() in (".jpg", ".jpeg", ".png", ".bmp", ".webp")
+            and path.name not in imported_names
+        )
+
     return {
         "raw_images": count_images(RAW_IMAGE_DIR),
+        "raw_pending": pending_count(RAW_IMAGE_DIR),
         "reserve_images": count_images(RESERVE_IMAGE_DIR),
+        "reserve_pending": pending_count(RESERVE_IMAGE_DIR),
     }
 
 
@@ -144,7 +197,7 @@ async def deduplicate_images():
                 "upload_time": info.get("upload_time", ""),
                 "json_path": info_file
             })
-        except:
+        except Exception:
             continue
 
     removed = 0
@@ -197,6 +250,22 @@ async def delete_image(image_id: str):
     if not success:
         raise HTTPException(status_code=404, detail="图片不存在")
     return {"message": "删除成功", "image_id": image_id}
+
+
+@router.post("/{image_id}/reject", response_model=ImageInfo, summary="淘汰不适合标注的候选图片")
+async def reject_image(image_id: str):
+    info = image_service.set_review_decision(image_id, "rejected")
+    if info is None:
+        raise HTTPException(status_code=404, detail="图片不存在")
+    return ImageInfo(**info)
+
+
+@router.post("/{image_id}/restore", response_model=ImageInfo, summary="恢复已淘汰的候选图片")
+async def restore_image(image_id: str):
+    info = image_service.set_review_decision(image_id, "active")
+    if info is None:
+        raise HTTPException(status_code=404, detail="图片不存在")
+    return ImageInfo(**info)
 
 
 @router.get("/{image_id}/file", summary="获取图片文件")

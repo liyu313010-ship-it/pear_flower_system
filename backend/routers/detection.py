@@ -3,23 +3,22 @@
 自动检测路由 - 处理 YOLO 目标检测相关接口
 """
 
-import io
-import base64
 from typing import Optional
 
 import cv2
 import numpy as np
-from fastapi import APIRouter, UploadFile, File, HTTPException, Query
-
-from services import image_service, detection_service
-from services.detection_service import detection_service as detector
-from utils.drawing import draw_and_encode, draw_detections
-from models import (
-    DetectionResponse,
-    DetectionResult,
+from fastapi import APIRouter, File, HTTPException, Query, UploadFile
+from fastapi.concurrency import run_in_threadpool
+from schemas import (
     BatchDetectRequest,
     BatchDetectResponse,
+    DetectionResponse,
+    DetectionResult,
 )
+from services import image_service
+from services.detection_service import detection_service as detector
+from utils.drawing import draw_and_encode
+from utils.upload_security import read_upload_limited
 
 router = APIRouter(prefix="/api/detection", tags=["自动检测"])
 
@@ -37,7 +36,10 @@ async def detect_uploaded_image(
     - 可选返回带标注框的图片（base64编码）
     """
     # 读取上传的图片
-    file_bytes = await file.read()
+    try:
+        file_bytes = await read_upload_limited(file)
+    except ValueError as exc:
+        raise HTTPException(status_code=413, detail=str(exc))
     if not file_bytes:
         raise HTTPException(status_code=400, detail="上传的文件为空")
 
@@ -49,7 +51,7 @@ async def detect_uploaded_image(
 
     # 执行检测
     try:
-        detections = detector.detect(image, confidence_threshold)
+        detections = await run_in_threadpool(detector.detect, image, confidence_threshold)
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"检测失败: {str(e)}")
 
@@ -66,7 +68,7 @@ async def detect_uploaded_image(
     # 如果需要，生成带标注的图片
     if draw_annotations and detections:
         try:
-            annotated_b64 = draw_and_encode(image, detections)
+            annotated_b64 = await run_in_threadpool(draw_and_encode, image, detections)
             response.annotated_image = f"data:image/jpeg;base64,{annotated_b64}"
         except Exception:
             pass  # 绘制失败不影响检测结果返回
@@ -95,7 +97,7 @@ async def detect_existing_image(
 
     # 执行检测
     try:
-        image, detections = detector.detect_file(file_path, confidence_threshold)
+        image, detections = await run_in_threadpool(detector.detect_file, file_path, confidence_threshold)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
@@ -114,7 +116,7 @@ async def detect_existing_image(
     # 如果需要，生成带标注的图片
     if draw_annotations and detections:
         try:
-            annotated_b64 = draw_and_encode(image, detections)
+            annotated_b64 = await run_in_threadpool(draw_and_encode, image, detections)
             response.annotated_image = f"data:image/jpeg;base64,{annotated_b64}"
         except Exception:
             pass
@@ -131,8 +133,8 @@ async def batch_detect(request: BatchDetectRequest):
     - 返回每张图片的检测结果
     """
     results = []
-    success_count = 0
-    fail_count = 0
+    success_count: int = 0
+    fail_count: int = 0
 
     for image_id in request.image_ids:
         try:
@@ -143,14 +145,14 @@ async def batch_detect(request: BatchDetectRequest):
                     image_id=image_id,
                     detections=[],
                 ))
-                fail_count += 1
+                fail_count = fail_count + 1
                 continue
 
             file_path, _ = file_result
 
             # 执行检测
-            image, detections = detector.detect_file(
-                file_path, request.confidence_threshold
+            image, detections = await run_in_threadpool(
+                detector.detect_file, file_path, request.confidence_threshold
             )
 
             detection_results = [
@@ -161,14 +163,14 @@ async def batch_detect(request: BatchDetectRequest):
                 image_id=image_id,
                 detections=detection_results,
             ))
-            success_count += 1
+            success_count = success_count + 1
 
-        except Exception as e:
+        except Exception:
             results.append(DetectionResponse(
                 image_id=image_id,
                 detections=[],
             ))
-            fail_count += 1
+            fail_count = fail_count + 1
 
     return BatchDetectResponse(
         results=results,
@@ -186,49 +188,3 @@ async def get_model_info():
     """
     info = detector.get_model_info()
     return info
-
-
-@router.post("/detect-image", summary="上传图片并检测，返回带标注的图片")
-async def detect_and_annotate(
-    file: UploadFile = File(..., description="要检测的图片文件"),
-    confidence_threshold: Optional[float] = Query(None, description="置信度阈值"),
-):
-    """
-    上传图片并进行检测，直接返回带标注框的图片
-
-    - 返回 base64 编码的带标注图片
-    - 同时返回检测结果数据
-    """
-    # 读取上传的图片
-    file_bytes = await file.read()
-    if not file_bytes:
-        raise HTTPException(status_code=400, detail="上传的文件为空")
-
-    # 将字节流转换为 numpy 数组
-    nparr = np.frombuffer(file_bytes, np.uint8)
-    image = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
-    if image is None:
-        raise HTTPException(status_code=400, detail="无法读取图片文件")
-
-    # 执行检测
-    try:
-        detections = detector.detect(image, confidence_threshold)
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"检测失败: {str(e)}")
-
-    # 生成带标注的图片
-    try:
-        annotated_b64 = draw_and_encode(image, detections)
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"生成标注图片失败: {str(e)}")
-
-    # 构建检测结果
-    detection_results = [
-        DetectionResult(**det).model_dump() for det in detections
-    ]
-
-    return {
-        "annotated_image": f"data:image/jpeg;base64,{annotated_b64}",
-        "detections": detection_results,
-        "detection_count": len(detections),
-    }
