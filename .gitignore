@@ -42,3 +42,24 @@ backend/models/trained/
 .ruff_cache/
 *.log
 *.cache
+
+# Codex / local tool caches and previews
+.codex-tools/
+.matlab_prefs/
+.tmp/
+.tmp_*/
+
+# Downloaded candidates and derived training datasets stay local
+backend/training/reserve/
+backend/training/rejected/
+backend/training/auto_prepare_summary.json
+backend/training/threshold_calibration.json
+backend/training_augmented/
+backend/training_balanced/
+
+# Course reports, thesis materials and document-generation helpers are not app source
+毕业论文/
+scripts/generate_experiment*_*.py
+scripts/generate_ml_course_report.py
+scripts/update_experiment*_report.py
+scripts/matlab/
